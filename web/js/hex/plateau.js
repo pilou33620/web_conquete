@@ -18,6 +18,7 @@ import { AMB, meteoEn } from '../carte/ambiance.js';
 import { Marine } from './marine.js';
 import { PALIERS, Regulateur } from './qualite.js';
 import { ArmeesPlateau } from './armees.js';
+import { AgentsPlateau } from './agents.js';   // (SPEC-POLITIQUE, P8 : les agents de près)
 
 export { K, C };
 
@@ -51,6 +52,8 @@ if (PAGE) try {
   P.decorProgressif(6);   // (le décor se pose par morceaux de 6 ms par image : changer de vue n'arrête plus l'image)
   // (SPEC-EMPIRE, P2) la marine du moteur (marine.js, adaptée par hex/marine.js) ; sans elle, le plateau reste
   E.Mar = await import('../../graphismes/rendu/marine.js').catch(e => { console.warn('Marine de web_engine indisponible', e); return null; });
+  // (SPEC-POLITIQUE, P8) les agents du moteur (agents.js, adaptés par hex/agents.js) ; sans eux, le pion 2D de loin reste
+  E.Ag = await import('../../graphismes/rendu/agents.js').catch(e => { console.warn('Agents de web_engine indisponibles', e); return null; });
 } catch (e) {
   console.warn('Moteur graphique web_engine indisponible', e);
   cv?.remove(); cv = null;
@@ -95,6 +98,7 @@ export class Plateau {
     this.vignettes = new Map();                             // clé, couleur, époque → image du bâtiment
     this.marine = E.Mar ? new Marine(this, E.Mar) : null;   // (SPEC-EMPIRE, P2 : flottes, blocus, comptoirs, balises)
     this.armees = new ArmeesPlateau(this, E);               // les armées de près, en figurines (hex/armees.js)
+    this.agents = E.Ag ? new AgentsPlateau(this, E, E.Ag, epoqueDe) : null;   // (SPEC-POLITIQUE, P8 : les agents de près, hex/agents.js)
     calage = () => { if (this.fen && this.camJeu) this.caler(...this.camJeu); };
     // (qualité : le niveau du moteur choisi (?qualite=, menu) ou deviné ; en automatique, le régulateur baisse les paliers de
     // qualite.js quand les images se suivent trop lentement, et les remonte)
@@ -513,6 +517,7 @@ export class Plateau {
     if (AMB.heure !== this.heure) { this.heure = AMB.heure; E.N.eclairage(HEURE[AMB.heure] || 'jour'); this.tHeure = now; }
     if (now - this.tHeure < 3000) this.sale = true;
     if (this.armees.maj(cam)) this.sale = true;   // (les armées de près : posées, tournées, en marche)
+    if (this.agents?.maj(cam)) this.sale = true;   // (SPEC-POLITIQUE, P8 : les agents de près, et les scènes de mission)
     if (!this.sale && now - this.tRendu < pas) return false;
     // (qualité automatique : seulement quand le plateau est dessiné à chaque image, animations permises)
     if (anim && !this.manuel && this.tRendu) { const p = this.regul.noter(now, now - this.tRendu); if (p !== this.palier) this.appliquer(p); }
@@ -539,6 +544,6 @@ export class Plateau {
     S.scene.fog.near = 1e5; S.scene.fog.far = 2e5;
   }
   pret() { return !!this.fen; }
-  dispose() { E.S.scene.remove(this.villes); E.S.scene.remove(this.habitants); E.S.scene.remove(this.armees.groupe); }
+  dispose() { E.S.scene.remove(this.villes); E.S.scene.remove(this.habitants); E.S.scene.remove(this.armees.groupe); this.agents?.dispose(); }
 }
 const dist = (g, k, n) => Math.hypot(g.liste[k].gx - n.x, g.liste[k].gy - n.y);

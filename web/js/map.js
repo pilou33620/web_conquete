@@ -912,6 +912,8 @@ export class MapView {
     const pad = type === 'touch' ? 12 : type === 'pen' ? 3 : 0;
     let best = null;
     const st = this.state || this.preview;
+    const ag = this.state && this.toucheAgent?.(sx, sy, pad);   // (SPEC-POLITIQUE, P8 : les agents, agents.js ; petits, avant les armées)
+    if (ag) return { kind: ag.kind, id: ag.id, d: ag.d };
     for (const a of st.armies) {
       const d = this.disp.get(a.id);
       if (!d || (opt.skipArmy && opt.skipArmy(a))) continue;
@@ -1946,6 +1948,7 @@ export class MapView {
     this.drawPaths(ctx);
     this.drawArmies(ctx, time);
     this.dessinFlottes?.(ctx);   // (SPEC-EMPIRE, P2 : la flotte choisie ; les navires, marine.js sur le plateau)
+    this.dessinAgents?.(ctx);    // (SPEC-POLITIQUE, P8 : pions de loin, sélection et noms ; les figurines, hex/agents.js)
     this.drawBattles(ctx, dt, time);
     this.drawParticles(ctx, dt);
     // éclats d'or des découvertes (decouvertes.js) : trois anneaux qui s'ouvrent sur le chef-lieu

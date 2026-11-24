@@ -12,6 +12,7 @@ import { startTechs, startRails } from './epoque.js';
 import * as BT from './strategie.js';
 import { Flottes } from './flottes.js';
 import { Diplomatie } from './diplomatie.js';
+import { Agents } from './agents.js';
 import { Son } from './son.js';
 import { Politique } from './politique.js';
 
@@ -82,6 +83,10 @@ export class UI {
     map.dessinFlottes = ctx => this.flottes.dessin(ctx);
     // (SPEC-POLITIQUE, P10) la diplomatie profonde : fiche, proposition composée, ultimatum, appel aux armes (diplomatie.js)
     this.diplo = new Diplomatie(this);
+    // (SPEC-POLITIQUE, P8) les agents : pions et figurines sur la carte, fenêtre, recrutement, scènes de mission (agents.js)
+    this.agents = new Agents(this);
+    map.toucheAgent = (sx, sy, pad) => this.agents.touche(sx, sy, pad);
+    map.dessinAgents = ctx => this.agents.dessin(ctx);
     this.buildStatic();
     map.onTap = e => this.onTap(e);
     map.onContext = e => this.onContext(e);
@@ -625,6 +630,7 @@ export class UI {
     this.hideBubble();
     if (this.diplo.tap(e)) return;   // (P10 : la place d'une clause « région », touchée sur la carte)
     if (this.flottes.tap(e)) return;   // (SPEC-EMPIRE, P2 : ordre de flotte visé, ou la mer touchée avec une flotte choisie)
+    if (this.agents.tap(e)) return;    // (SPEC-POLITIQUE, P8 : ordre d'agent visé, agents.js)
     if (this.targeting) {
       const a = this.armyById(this.targeting);
       this.stopTargeting();
@@ -646,6 +652,7 @@ export class UI {
 
   onContext(e) {
     if (!this.st) return;
+    if (this.agents.contexte(e)) return;   // (SPEC-POLITIQUE, P8 : notre agent choisi va à la place touchée)
     const cur = this.sel && this.sel.kind === 'army' ? this.armyById(this.sel.id) : null;
     if (cur && this.isMine(cur.o)) {
       e = this.moveTarget(e);
@@ -791,7 +798,7 @@ export class UI {
     if (dy) b.style.top = (parseFloat(b.style.top) + dy) + 'px';
   }
   hideBubble() { this.$('bubble').hidden = true; }
-  stopTargeting() { this.targeting = null; this.flottes.vise = null; this.diplo.vise = null; this.map.cv.classList.remove('targeting'); }
+  stopTargeting() { this.targeting = null; this.flottes.vise = null; this.diplo.vise = null; this.agents.vise = null; this.map.cv.classList.remove('targeting'); }
 
   // ------------------------------------------------------------------ actions
   action(act, d, el) {
@@ -892,12 +899,6 @@ export class UI {
       case 'split-type':
         this.cmd({ cmd: 'split_type', army: sel.id, value: d.v }, false).then(r => { if (r.ok) { this.toast('Détachement formé.', 'good'); this.select({ kind: 'army', id: r.id }); } });
         break;
-      case 'spy': {
-        const sp = this.rules.spy[d.v];
-        if (d.v === 'saboter' && !confirm(`Envoyer des saboteurs (${sp.cost} livres) ? En cas d’échec, la relation se dégrade.`)) break;
-        this.cmd({ cmd: 'spy', node: sel.id, value: d.v });
-        break;
-      }
       case 'fog': {
         this.map.fogOn = !this.map.fogOn;
         try { localStorage.setItem('conquete.fog', this.map.fogOn ? '1' : '0'); } catch (e) { /* stockage indisponible */ }
@@ -1055,6 +1056,7 @@ export class UI {
       default: if (act.startsWith('fl-')) this.flottes.action(act, d);   // (flottes.js)
         else if (act.startsWith('dp-')) this.diplo.action(act, d);   // (P10 : diplomatie.js)
         else if (act.startsWith('pol-')) this.pol.action(act, d);   // (politique.js)
+        else if (act.startsWith('ag-')) this.agents.action(act, d);   // (P8 : agents.js)
         break;
     }
   }
@@ -1066,6 +1068,7 @@ export class UI {
     if (s.kind === 'army') { const d = this.map.disp.get(s.id); return d ? [d.x, d.y] : null; }
     if (s.kind === 'battle') { const b = this.st.battles.find(x => x.id === s.id); return b ? [b.x, b.y] : null; }
     if (s.kind === 'flotte') return this.flottes.pos(s.id);
+    if (s.kind === 'agent') return this.agents.pos(s.id);   // (SPEC-POLITIQUE, P8)
     return null;
   }
 
@@ -1079,6 +1082,7 @@ export class UI {
     else if (s.kind === 'army') [html, sig] = this.armyPanel(s.id);
     else if (s.kind === 'battle') [html, sig] = this.battlePanel(s.id);
     else if (s.kind === 'flotte') [html, sig] = this.flottes.panneau(s.id);
+    else if (s.kind === 'agent') [html, sig] = this.agents.panneau(s.id);   // (SPEC-POLITIQUE, P8 : agents.js)
     if (html == null) {
       // bataille terminée : on annonce l'issue et on garde la main sur une de nos armées qui y était
       const m = this.fightMemo;
@@ -1254,17 +1258,8 @@ export class UI {
         h += `<div class="section-t">Rapport d’espion (jusqu’au ${ns.intel})</div>` +
           (ns.g && ns.g.length ? `<div class="reg-list">${ns.g.map(r => this.regRow(r, ns.o, false)).join('')}</div>` : '<p class="muted small">Aucun régiment en garnison, seulement la milice.</p>');
       }
-      const fsn = st.factions.find(x => x.code === ns.o);
-      const atWar = fsn && fsn.st === 'guerre';
-      h += `<div class="section-t">Espionnage</div>`;
-      if (ns.spy) h += `<p class="small">${ICON.spy.replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px;margin-right:4px"')}Un agent est en route (${this.rules.spy[ns.spy.kind].label.toLowerCase()}) : son rapport ${toursTxt(ns.spy.tn)}.</p>`;
-      else {
-        h += `<div class="btns">${Object.entries(this.rules.spy).map(([k, sp]) => {
-          const ok = st.me.res.livres >= sp.cost && (k !== 'saboter' || (atWar && ns.f > 0));
-          return `<button class="btn" data-act="spy" data-v="${k}" ${ok ? '' : 'disabled'} title="${esc(sp.desc)}">${sp.label}<small>${sp.cost} livres, rapport au prochain tour, ${Math.round(sp.chance * 100)} % de réussite</small></button>`;
-        }).join('')}</div><div class="muted small">Espionner révèle la garnison et les armées alentour pendant ${this.rules.spy_tours} tours. Saboter (en guerre) ouvre une brèche dans les remparts. Un agent démasqué fâche ${this.st.word === 'province' ? 'la province visée' : 'le département visé'}.</div>`;
-      }
     }
+    h += this.agents.dansPlaceHtml(id);   // (SPEC-POLITIQUE, P8 : les agents dans la place ; l'espionnage passe par eux, agents.js)
     if (own) {
       const here = st.armies.filter(a => a.o === me && a.n === id && a.st === 'idle');
       if (ns.g && ns.g.length) {
@@ -1336,9 +1331,11 @@ export class UI {
       h += this.railHtml(id);   // voie ferrée (game/rails.py)
       h += this.cityHtml(id, gn, ns, queue, qFull);   // emplacements et politique de la ville
       h += this.flottes.chantierHtml(id, gn, ns);   // (SPEC-EMPIRE, P2) chantier naval d'un port de mer
+      h += this.agents.recrutementHtml(gn, ns);     // (SPEC-POLITIQUE, P8) former un agent
       if (queue.length) {
         h += `<div class="section-t">En préparation${qFull ? ' <span class="muted small">(file pleine)</span>' : ''}</div>` + queue.map((q, i) => {
           const lab = q.kind === 'unit' ? this.rules.units[q.what]?.name || q.what : q.kind === 'navire' ? this.rules.navires?.[q.what]?.nom || q.what
+            : q.kind === 'agent' ? this.rules.AGENTS?.[q.what]?.nom || q.what   // (SPEC-POLITIQUE, P8)
             : q.kind === 'slot' && this.rules.cities?.chains[q.what] ? this.slotName(gn, q.what, q.lvl || 1) : this.rules.build[q.what]?.name || q.what;
           const pct = i === 0 ? Math.round((1 - q.left / q.total) * 20) * 5 : 0;   // par pas de 5 % : moins de redessins
           return `<div class="queue-item"><span>${lab}</span><span class="muted">${q.tn == null ? 'en attente (place assiégée)' : 'prêt ' + toursTxt(q.tn)}</span><div class="bar"><i style="width:${pct}%"></i></div></div>`;
@@ -2010,7 +2007,7 @@ export class UI {
           <li><b>Armée et intendance</b> : grenadiers (infanterie d’élite), chasseurs basques (montagnards, levés au Pays basque), sapeurs (sièges, rivières) et Garde nationale (milice levée partout, qui ne quitte pas sa ville). Un magasin aux vivres ravitaille les armées alentour ; sans solde ni vivres, le moral chute et les soldats désertent. Vos prisonniers s’échangent, se rachètent ou s’enrôlent (Diplomatie). Le carré réflexe forme d’office le carré face aux charges quand vous commandez vous-même.</li>
           <li><b>Fleuves</b> : par les routes, vos armées embarquent sur les gabares de la Garonne, de la Dordogne, du Lot, de l’Isle, de la Baïse, de la Midouze et de l’Adour, ou longent la côte (les tempêtes bloquent les navires). Les canons ennemis sur la berge tirent sur les gabares ; tenir une place en aval coupe le commerce de l’amont (blocus).</li>
           <li><b>Frontières</b> : les terres d’un ${this.st?.word || 'département'} en paix vous sont fermées, sauf droit de passage (fenêtre Diplomatie) ou alliance. Vos armées les contournent ; sans détour possible, vous pouvez passer en force, ce qui revient à lui déclarer la guerre. Les gabares passent devant ses quais sans y débarquer. Une armée surprise sur des terres fermées (droit retiré, paix signée…) a jusqu’à la fin du tour pour en sortir.</li>
-          <li><b>Espions</b> : depuis une place étrangère, espionnez (vision et garnison pendant deux tours, rapport au tour suivant) ou sabotez ses remparts en temps de guerre. Le brouillard de guerre (bouton œil) montre ce que vous voyez réellement.</li>
+          <li><b>Agents</b> : formez espions, gentilshommes, prêtres et diplomates dans vos places (selon leurs bâtiments), menez-les sur la carte, puis choisissez une mission dans leur fenêtre (la chance de réussite est montrée avant l’ordre) : espionner ou saboter une place ennemie, duel, poste à l’université, apaiser une place, ambassade. Le brouillard de guerre (bouton œil) montre ce que vous voyez réellement.</li>
           <li><b>Impôts</b> (fenêtre Production) : plus d’argent tout de suite, mais l’ordre public baisse ; une ville agitée sans garnison peut se révolter.</li>
           <li>La partie est sauvegardée automatiquement chaque mois ; elle reprend au redémarrage du serveur.</li>
           <li>La pluie mouille la poudre, la neige ferme les cols, l’hiver vide les greniers. Les récoltes arrivent en été et en automne.</li>

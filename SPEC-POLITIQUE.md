@@ -473,3 +473,39 @@ Fichiers : `web/js/diplomatie.js` (nouveau, classe `Diplomatie`), points d'accro
   `diplomate_present`) ; pas de défense active des universités par l'IA (le contre-espionnage passif compte) ; l'entretien
   des agents n'apparaît pas dans `me.upkeep`.
 
+
+#### Page (P8) — fait le 24/11/2026
+
+- **Fichiers** : `web/js/agents.js` (fenêtres, recrutement, ordres, scènes, pion de loin), `web/js/hex/agents.js`
+  (adaptateur du rendu de web_engine 2.34.0, sur le modèle de `hex/armees.js`), `tests/agents.test.mjs`, partie d'essai
+  `rust/conquete/tests/partie_agents.rs` (ignorée ; `CONQUETE_PARTIE_AGENTS=…/saves/essai-agents.json`). Points d'accroche
+  « (SPEC-POLITIQUE, P8) » : `ui.js` (sélection `kind: 'agent'`, panneau, `ag-…`, toucher et clic droit, recrutement et
+  agents dans le panneau de la place, libellé de la file), `map.js` (`toucheAgent` dans `hitTest`, `dessinAgents`),
+  `hex/plateau.js` (import de `graphismes/rendu/agents.js`, `AgentsPlateau`, `maj` chaque image, `dispose`).
+- **Plateau** : de près (même seuil `TROUPES_PX` et même échelle 0,18 que les troupes), une figurine `maillageAgent` par
+  agent (type, couleur du camp, époque du plateau, niveau, `cache`, `marche` pendant qu'il glisse vers sa nouvelle place) ;
+  dans une place, les agents se tiennent en groupe sur l'hexagone libre qui suit ceux de ses armées (`armees.place`) ; en
+  chemin, sur leur case. De loin (ou sans WebGL), un pion 2D : pastille à la couleur du camp et icône du type, bord en
+  pointillés s'il est caché, en rang à droite de sa place. Anneau de sélection, nom et niveau (étoiles) ; route de notre
+  agent choisi en pointillés.
+- **Fenêtre de notre agent** : icône, nom, type, niveau, expérience (et le seuil du niveau suivant), discrétion, repos,
+  entretien, traits et leur effet, poste en cours ; missions possibles (`possibles`) avec la chance et la description
+  (`rules.MISSIONS`) ; « Viser une autre cible… » : une mission, puis une place, une armée ou un agent touché sur la carte,
+  la chance demandée au moteur (`sub: "chance"`, ou sa raison du refus) avant « Donner l'ordre » ; se déplacer (bouton puis
+  une place, ou clic droit sur une place) ; quitter le poste ou s'arrêter (`annuler`).
+- **Mission jouée** : la scène `sceneMission` là où se tient l'agent (la carte s'en approche si elle est loin), réussie ou
+  non d'après le message du moteur (« Échec … pris » : scène « pris » ; au duel, le vainqueur nommé le premier ; deux
+  duellistes homonymes : l'état relu tranche), puis le message en bandeau (le journal du moteur garde le reste). Scènes
+  sans équivalent : inciter → sabotage, voler une technologie → espionnage, poste à l'université → diplomate reçu ;
+  dénoncer réussi → « pris » vu de l'agent étranger.
+- **Recrutement** (panneau de la place à soi, « Former un agent ») : les quatre types, `n / plafond` (`agents_camp`), coût,
+  durée, entretien ; grisé avec la raison du moteur, recalculée d'après la vue (bâtiment, plafond, siège, file, livres).
+- **Agents étrangers** : fenêtre simple (type, camp, niveau, traits, poste, démasqué) et les missions de nos agents qui le
+  visent (duel, assassinat, dénonciation) avec leur chance. Tout panneau de place liste les agents qui s'y tiennent.
+- **Ancien espion** : le bouton « Espionnage » (`cmd: "spy"`, `rules.spy`) a quitté la page ; le rapport `intel` d'une
+  place reste affiché. Le moteur garde `spy`, `g.spies`, `rules.spy`, `spy_tours` : **à retirer** (et `ns.spy`, encore lu
+  par `map.js` pour l'œil d'une place).
+- **Écarts** : pas de portrait 3D de l'agent dans sa fenêtre (une icône) ; pas de scène pour les missions des IA contre
+  nous (le journal les dit) ; la réponse `mission` du moteur n'a pas de champ de réussite ni de cible de scène (la page lit
+  le message) ; une mission ratée sans prise ni mort (« s'échappe, démasqué ») n'entre pas dans le journal du moteur ;
+  l'échelle des scènes reste celle des figurines (0,18) : petites à côté d'un hexagone, lisibles de très près.
