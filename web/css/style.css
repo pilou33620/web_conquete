@@ -555,8 +555,9 @@ table.grid.vl-tab td:first-child, table.grid.vl-tab th:first-child { text-align:
   .feed-item, .toast, #tuto { animation: none; }
 }
 /* téléphones à l'horizontale : peu de hauteur, le rail et le zoom doivent tenir à l'écran */
-/* (jusqu'à 660 px : un portable 1280×720 ou 1366×768 n'a pas la hauteur du zoom sous la barre de côté) */
-@media (max-height: 660px) and (min-width: 761px) {
+/* (jusqu'à 780 px : un portable 1280×720 ou 1366×768, un iPad à l'horizontale (768 px, 700 dans Safari) n'ont pas la hauteur
+   du zoom sous les sept boutons de la barre de côté) */
+@media (max-height: 780px) and (min-width: 761px) {
   #rail { top: calc(var(--tb-h) + var(--safe-t) + 8px); gap: 5px; }
   #rail button { width: 42px; height: 42px; }
   #rail button svg { width: 22px; height: 22px; }

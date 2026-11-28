@@ -1,12 +1,19 @@
-# Reste à faire (mis en pause le 24/11/2026)
+# Reste à faire (mis en pause le 24/11/2026, repris le 28/11/2026)
 
 Point de reprise des chantiers « Empire » (`SPEC-EMPIRE.md`) et « agents, politique, diplomatie, équilibre »
 (`SPEC-POLITIQUE.md`). Tout ce qui est fait est sur `main` (web_conquete `1dd99a8`, web_engine 2.34.0 `ac985d5`).
 Le détail de chaque module (fait, pas fait, écarts) est dans la section « État » de ces deux specs.
 
-## 1. À finir en premier
+## 1. À finir en premier — fait le 28/11/2026
 
-1. **Page des agents (P8) : en cours, non vérifiée.** Le travail est sauvé dans
+Les trois points sont faits : P8 appliqué sur `main` et vérifié dans le navigateur (duel, prêtre en poste, diplomate en
+ambassade, recrutement ; le « bug du duel » venait de deux agents homonymes : les noms sont maintenant distincts, et le
+résultat d'une mission s'annonce une fois, après la scène) ; ancien espion retiré ; rail compact jusqu'à 780 px de haut
+(iPad à l'horizontale, Safari compris). Le correctif `travaux/p8-page-des-agents-en-cours.patch` est retiré (appliqué). Reste à
+voir : la scène de mission jouée hors du cadre quand la carte est déjà de près (le groupe d'agents est sur l'hexagone
+voisin de la place) ; boutons du rail compact à 42 px (un peu sous les 44 px conseillés au toucher).
+
+1. ~~**Page des agents (P8) : en cours, non vérifiée.**~~ Le travail est sauvé dans
    `travaux/p8-page-des-agents-en-cours.patch` (fait sur le commit `39b12f2` ; il ne s'applique plus tel quel sur `main`,
    où les pages de la politique et de la diplomatie ont touché `ui.js`). Pour le reprendre :
    `git checkout -b p8 39b12f2 && git am travaux/p8-page-des-agents-en-cours.patch && git merge main` (conflits attendus
@@ -15,8 +22,8 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
    `sceneMission`), recrutement dans le panneau des places, essais (`tests/agents.test.mjs`,
    `rust/conquete/tests/partie_agents.rs`). Il en était à **déboguer le bouton du duel** ; restaient : prêtre en poste,
    diplomate en ambassade, captures, vérification dans le navigateur.
-2. **Retirer l'ancien espion** (commande `spy`, `g.spies`, `rules.spy`, bouton de `ui.js`) une fois P8 fini.
-3. **Colonne de boutons à droite (le rail) sur iPad** : avec les boutons Gouvernement et agents, elle risque de ne plus
+2. ~~**Retirer l'ancien espion**~~ (commande `spy`, `g.spies`, `rules.spy`, bouton de `ui.js`) une fois P8 fini.
+3. ~~**Colonne de boutons à droite (le rail) sur iPad**~~ : avec les boutons Gouvernement et agents, elle risque de ne plus
    tenir en 768 px de haut ; réduire les boutons ou les regrouper (`--rail-n` dans `style.css`).
 
 ## 2. Équilibre (outil sur le PC du joueur)
