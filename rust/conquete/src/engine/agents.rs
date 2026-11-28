@@ -138,7 +138,14 @@ pub fn recruter(g: &mut Game, code: &str, nid: i64, typ: &Val) -> (bool, String)
 /// Un agent neuf du camp dans la place (fin de formation, ou les essais).
 pub fn nouvel_agent(g: &mut Game, owner: &str, typ: &str, nid: i64) -> Val {
     let id = g.nid("ag");
-    let nom = format!("{} {}", g.rng.choice(&R::prenoms(owner).vec()), g.rng.choice(&R::surnames(owner).vec()));
+    // un nom que ne porte aucun autre agent : les messages (duel, dénonciation) nomment les deux sans ambiguïté
+    let mut nom = String::new();
+    for _ in 0..20 {
+        nom = format!("{} {}", g.rng.choice(&R::prenoms(owner).vec()), g.rng.choice(&R::surnames(owner).vec()));
+        if !g.agents.values().iter().any(|b| b.at_is("nom", nom.as_str())) {
+            break;
+        }
+    }
     let (x, y) = g.node_xy(nid);
     let a = dict! {"id" => &id, "owner" => owner, "type" => typ, "nom" => nom, "x" => x, "y" => y, "at_node" => nid, "de" => nid,
                    "dest" => Val::None, "chemin" => list![], "prog" => 0.0, "xp" => 0, "niveau" => 1, "traits" => list![],

@@ -494,8 +494,8 @@ Fichiers : `web/js/diplomatie.js` (nouveau, classe `Diplomatie`), points d'accro
   la chance demandée au moteur (`sub: "chance"`, ou sa raison du refus) avant « Donner l'ordre » ; se déplacer (bouton puis
   une place, ou clic droit sur une place) ; quitter le poste ou s'arrêter (`annuler`).
 - **Mission jouée** : la scène `sceneMission` là où se tient l'agent (la carte s'en approche si elle est loin), réussie ou
-  non d'après le message du moteur (« Échec … pris » : scène « pris » ; au duel, le vainqueur nommé le premier ; deux
-  duellistes homonymes : l'état relu tranche), puis le message en bandeau (le journal du moteur garde le reste). Scènes
+  non d'après le message du moteur (« Échec … pris » : scène « pris » ; au duel, le vainqueur nommé le premier ;
+  les agents portent des noms distincts), puis le message en bandeau (le journal du moteur garde le reste). Scènes
   sans équivalent : inciter → sabotage, voler une technologie → espionnage, poste à l'université → diplomate reçu ;
   dénoncer réussi → « pris » vu de l'agent étranger.
 - **Recrutement** (panneau de la place à soi, « Former un agent ») : les quatre types, `n / plafond` (`agents_camp`), coût,

@@ -69,6 +69,7 @@ export class Agents {
     this.ui = ui;
     this.vise = null;     // ordre qui attend un toucher sur la carte : { id, mode: 'deplacer' | 'cible', mission }
     this.essai = null;    // la chance demandée pour une cible touchée : { id, mission, cible, ok, chance, msg }
+    this.enCours = false; // une mission de nos agents en cours (ordre puis scène) : son résultat s'annonce après
   }
   get st() { return this.ui.st; }
   get R() { return this.ui.rules; }
@@ -308,21 +309,16 @@ export class Agents {
       ?? (typeof cible === 'number' ? this.st.nodes[cible]?.o : this.ui.armyById(cible)?.o);
     const poste = this.R.MISSIONS[mission]?.poste;
     this.essai = null;
+    // shortcut: pendant la mission, tout bandeau « espion » du journal est tu (ui.onEvent), pas seulement le sien
+    this.enCours = true;
     const r = await this.cmd('mission', { agent: id, mission, cible }, false);
-    if (!r.ok) { this.ui.toast(r.msg || 'Ordre refusé.', 'bad'); return; }
+    if (!r.ok) { this.enCours = false; this.ui.toast(r.msg || 'Ordre refusé.', 'bad'); return; }
     const is = issueMission(mission, r.msg, a.nom), C = this.ui.map.colors;
-    // deux duellistes du même nom : le message ne dit pas qui a gagné ; le vaincu est mort ou blessé (deux tours de repos)
-    if (mission === 'duel' && this.get(cible)?.nom === a.nom) {
-      const avant = this.st;   // (l'ordre a demandé un nouvel état : on l'attend, trois secondes au plus)
-      for (let i = 0; i < 30 && this.st === avant; i++) await new Promise(f => setTimeout(f, 100));
-      const b = this.get(id);
-      if (this.st !== avant) is.reussite = !!b && b.repos < 2;
-    }
     const nous = C[a.proprio] || '#3b6fd1', eux = C[autre] || '#8d8a7a';
     const ms = is ? this.jouer({ id, type: is.type, x: lieu[0], y: lieu[1], reussite: is.reussite, couleurs: is.eux ? [eux, nous] : [nous, eux],
       agent: is.eux ? this.get(cible)?.type || 'espion' : a.type }) : 0;
     const bon = poste || !/^Échec/.test(r.msg) && (!is || is.eux || is.reussite);
-    setTimeout(() => this.ui.toast(r.msg, bon ? 'good' : 'bad'), ms ? ms * 0.8 : 0);
+    setTimeout(() => { this.enCours = false; this.ui.toast(r.msg, bon ? 'good' : 'bad'); }, ms ? ms * 0.8 : 300);
   }
   // la scène de la mission sur le plateau (hex/agents.js) ; la carte s'en approche d'abord si les figurines n'y sont pas (de loin,
   // elle serait trop petite ; déjà de près, la vue ne bouge pas : rebâtir le plateau ferait sauter des images de la scène) ;
