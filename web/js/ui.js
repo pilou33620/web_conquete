@@ -14,6 +14,7 @@ import { Flottes } from './flottes.js';
 import { Diplomatie } from './diplomatie.js';
 import { Son } from './son.js';
 import { Politique } from './politique.js';
+import { Objectifs } from './objectifs.js';
 
 // nombres à la française : virgule décimale et vrai signe moins (−)
 const minus = s => s.replace(/^-/, '−');
@@ -78,6 +79,7 @@ export class UI {
     // (SPEC-EMPIRE, P2) les flottes : sélection sur la carte, fenêtre, chantier naval, bataille navale (flottes.js)
     this.flottes = new Flottes(this);
     this.pol = new Politique(this);   // (SPEC-POLITIQUE, P9) gouvernement, impôts par classe, révolutions, camps rebelles (politique.js)
+    this.obj = new Objectifs(this);   // (SPEC-OBJECTIFS) choix de la campagne, fenêtre des objectifs, épisodes (objectifs.js)
     map.toucheFlotte = (sx, sy, pad) => this.flottes.touche(sx, sy, pad);
     map.dessinFlottes = ctx => this.flottes.dessin(ctx);
     // (SPEC-POLITIQUE, P10) la diplomatie profonde : fiche, proposition composée, ultimatum, appel aux armes (diplomatie.js)
@@ -102,6 +104,10 @@ export class UI {
     this.$('btn-menu').innerHTML = ICON.menu;
     this.$('btn-menu').dataset.act = 'modal';
     this.$('btn-menu').dataset.v = 'menu';
+    // la date de la barre du haut ouvre les objectifs de la campagne (objectifs.js) : pas de huitième bouton au rail
+    Object.assign(this.$('tb-day').parentElement, { role: 'button', tabIndex: 0, title: 'Objectifs de la campagne' });
+    Object.assign(this.$('tb-day').parentElement.dataset, { act: 'modal', v: 'objectifs' });
+    this.$('tb-day').parentElement.addEventListener('keydown', e => { if (e.key === 'Enter') this.openModal('objectifs'); });
     const rail = [['tech', 'Technologies'], ['diplo', 'Diplomatie'], ['generaux', 'Généraux'], ['commerce', 'Commerce'], ['production', 'Production'], ['gouvernement', 'Gouvernement'], ['journal', 'Journal']];   // (gouvernement : politique.js)
     document.documentElement.style.setProperty('--rail-n', rail.length);   // (le zoom se pose sous le rail, style.css)
     this.$('rail').innerHTML = rail.map(([k, l]) => `<button data-act="modal" data-v="${k}" aria-label="${l}">${ICON[k] || ICON.bicorne}<span class="lbl">${l}</span><span class="badge" id="badge-${k}" hidden></span></button>`).join('');
@@ -261,6 +267,7 @@ export class UI {
     b.hidden = !pend; b.textContent = pend;
     b.classList.toggle('alerte', this.diplo.urgent(st));   // (P10 : un ultimatum ou un appel aux armes attend)
     this.pol.alerte(st);   // (révolution qui menace : politique.js)
+    if (!st.over) this.overShown = false;   // (une victoire par les objectifs peut se poursuivre : la vraie fin s'annoncera)
     if (st.over && !this.overShown) { this.overShown = true; this.openModal('fin'); }
     // une décision historique ou un imprévu : la fenêtre s'ouvre d'elle-même, une fois par événement
     this.evSeen = this.evSeen || new Set();
@@ -344,6 +351,7 @@ export class UI {
     if (this.events.length > 600) this.events.splice(0, 100);
     if (initial) return;
     this.decouv.onEvent(ev, initial);
+    this.obj.onEvent(ev);   // un épisode historique commence, réussit ou échoue (objectifs.js)
     if (ev.kind === 'battle_end' && !ev.naval) this.map.combatDe?.().fin(ev);   // la petite scène rejoue la bataille sur son hexagone
     if (ev.kind === 'battle_end' && this.btSuivies.has(String(ev.bid))) {
       this.btSuivies.delete(String(ev.bid));
@@ -1050,11 +1058,12 @@ export class UI {
       case 'pick-diff': this.startDiff = d.v; this.renderStart(); break;
       case 'pick-geo': if (+d.v !== this.geo && this.onPickGeo) { this.toast('Chargement de la carte…'); this.onPickGeo(+d.v); } break;
       case 'pick-scen': this.startScen = d.v; this.map.showPreview(d.v); this.renderStart(); break;
-      case 'start-game': this.onStartGame && this.onStartGame(this.startDept, this.startDiff, this.startScen); break;
+      case 'start-game': this.onStartGame && this.onStartGame(this.startDept, this.startDiff, this.startScen, this.obj.campagne); break;
       case 'resume': this.onResume && this.onResume(); break;
       default: if (act.startsWith('fl-')) this.flottes.action(act, d);   // (flottes.js)
         else if (act.startsWith('dp-')) this.diplo.action(act, d);   // (P10 : diplomatie.js)
         else if (act.startsWith('pol-')) this.pol.action(act, d);   // (politique.js)
+        else if (act.startsWith('ob-')) this.obj.action(act, d);   // (objectifs.js)
         break;
     }
   }
@@ -1758,7 +1767,7 @@ export class UI {
     if (!force && ae && card.contains(ae) && (/^(SELECT|TEXTAREA)$/.test(ae.tagName) || (ae.tagName === 'INPUT' && !['range', 'checkbox'].includes(ae.type)))) return;
     const fn = { tech: this.techModal, diplo: this.diploModal, commerce: this.commerceModal, production: this.prodModal,
                  journal: this.journalModal, menu: this.menuModal, fin: this.endModal, event: this.eventModal,
-                 bataille: this.battleModal, resultat: this.resultatModal, arrivee: this.arriveeModal, promotion: this.promotionModal, generaux: this.generauxModal, gouvernement: () => this.pol.modal(), decouverte: () => this.decouv.html(), navale: () => this.flottes.sceneHtml(), negocier: () => this.diplo.html() }[k];
+                 bataille: this.battleModal, resultat: this.resultatModal, arrivee: this.arriveeModal, promotion: this.promotionModal, generaux: this.generauxModal, gouvernement: () => this.pol.modal(), objectifs: () => this.obj.modal(), decouverte: () => this.decouv.html(), navale: () => this.flottes.sceneHtml(), negocier: () => this.diplo.html() }[k];
     const [html, sig] = fn.call(this);
     if (!force && sig === this.modalSig) return;
     this.modalSig = sig;
@@ -1955,7 +1964,7 @@ export class UI {
 
   journalModal() {
     const f = this.journalFilter || 'all';
-    const groups = { all: null, battle: ['battle', 'battle_end', 'siege', 'capture', 'capitulation', 'revolte', 'espion'], diplo: ['diplo', 'espion'], eco: ['eco', 'tech', 'tech_ia', 'meteo', 'armee', 'rail'], hist: ['evenement', 'epoque', 'info'] };
+    const groups = { all: null, battle: ['battle', 'battle_end', 'siege', 'capture', 'capitulation', 'revolte', 'espion'], diplo: ['diplo', 'espion'], eco: ['eco', 'tech', 'tech_ia', 'meteo', 'armee', 'rail'], hist: ['evenement', 'epoque', 'info', 'objectif'] };
     const evs = this.events.filter(e => !groups[f] || groups[f].includes(e.kind)).slice(-250).reverse();
     const tabs = [['all', 'Tout'], ['battle', 'Guerre'], ['diplo', 'Diplomatie'], ['eco', 'Économie'], ['hist', 'Histoire']].map(([k, l]) =>
       `<button class="btn ${k === f ? 'primary' : ''}" data-act="jtab" data-v="${k}">${l}</button>`).join('');
@@ -1978,7 +1987,7 @@ export class UI {
       <dl class="kv" style="margin-top:8px"><dt>Gloire accumulée (bilans du 1er janvier)</dt><dd>${fmt(me.glory || 0)}</dd></dl>
       <p class="muted small" style="margin:8px 0 2px">Rayonnement du moment :</p><dl class="kv">${parts}</dl>`;
     const html = `<h2 class="m-title" id="m-title">Partie</h2><p class="m-sub">${f.name}, ${this.st.date}${this.st.era ? ` — ${esc(this.st.era.name)}` : ''}. Victoires ${me.stats.won}, défaites ${me.stats.lost}, places prises ${me.stats.captured}.</p>
-      <div class="btns"><button class="btn" data-act="mainmenu">← Menu principal</button></div>
+      <div class="btns"><button class="btn" data-act="mainmenu">← Menu principal</button><button class="btn" data-act="modal" data-v="objectifs">Objectifs de la campagne</button></div>
       ${prest}
       <div class="two"><div>
         <h3 class="section-t" style="border:0;padding:0">Sauvegarder</h3>
@@ -2054,7 +2063,7 @@ export class UI {
     const me = this.st.me;
     const html = `<div class="endcard"><h2 id="m-title" style="color:${win ? 'var(--laiton-clair)' : '#ff9a85'}">${win ? 'Victoire' : 'Défaite'}</h2><p>${esc(o.text)}</p>
       <p class="muted">${me.stats.won} ${me.stats.won > 1 ? 'batailles gagnées' : 'bataille gagnée'}, ${me.stats.lost} ${me.stats.lost > 1 ? 'perdues' : 'perdue'}, ${me.stats.captured} places prises, ${fmt(me.stats.killed)} ennemis hors de combat.</p>
-      <div class="btns" style="justify-content:center"><button class="btn primary" data-act="newgame">Nouvelle partie</button><button class="btn" data-act="close-modal">Regarder la carte</button></div></div>`;
+      <div class="btns" style="justify-content:center"><button class="btn primary" data-act="newgame">Nouvelle partie</button>${this.obj.finBouton(o)}<button class="btn" data-act="close-modal">Regarder la carte</button></div></div>`;
     return [html, 'fin'];
   }
 
@@ -2128,6 +2137,7 @@ export class UI {
       ${jouables.length > 5 ? choixDept : ''}
       <div class="dept-list">${cards}</div>
       <div class="row"><span class="lab">Difficulté</span><span class="seg">${diffs}</span></div>
+      ${this.obj.startHtml(sc.year)}
       <div class="start-actions">
         <button class="btn primary" data-act="start-game" ${this.startDept ? '' : 'disabled'}>${this.startDept ? `Commencer avec ${esc(sc.names[this.startDept] || this.rules.factions[this.startDept].name)} en ${sc.year}` : `Choisissez ${UN[sc.word] || 'un département'}`}</button>
         ${saves ? `<div class="section-t">Parties sauvegardées${info.saves.length > 5 ? ` <span class="muted small">(${info.saves.length})</span>` : ''}</div><div class="saves scroll">${saves}</div>` : ''}

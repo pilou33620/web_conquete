@@ -140,10 +140,10 @@ async function boot() {
   ui.geo = payload.geo;
   if (payload.geo >= 3) Object.assign(payload.rules.zones, { cote: 'Côte', montagne: 'Montagne' });   // (« Côte atlantique », « Pyrénées » : noms de la carte d'Aquitaine)
   ui.onPickGeo = recharger;
-  ui.onStartGame = async (dept, difficulty, scenario) => {
+  ui.onStartGame = async (dept, difficulty, scenario, campagne) => {
     if (!dept) return;
     let r;
-    try { r = await api.post('/api/new', { dept, difficulty, scenario, geo: bootGeo }); } catch (e) { return ui.toast('Serveur injoignable : la partie n’a pas pu commencer.', 'bad'); }
+    try { r = await api.post('/api/new', { dept, difficulty, scenario, campagne, geo: bootGeo }); } catch (e) { return ui.toast('Serveur injoignable : la partie n’a pas pu commencer.', 'bad'); }
     if (!r.ok) return ui.toast(r.msg, 'bad');
     if (autreCarte(r, !Tuto.vu())) return;
     resetUI();

@@ -390,6 +390,7 @@ impl Game {
             self.log("epoque", &t, &dict! {"important" => true});
             self.alert_pause(true);
         }
+        objectifs::jour(self, d); // (SPEC-OBJECTIFS.md) avant la fin du siècle : une campagne longue de 1870 finit le 1er janvier 1900
         if d >= Date::de(&R::CAMPAIGN_END()) && !self.over.truthy() {
             self.end_campaign();
         }

@@ -198,4 +198,25 @@ commande `{cmd: "objectifs", sub: "continuer"}`.
 
 ## État
 
-(à compléter)
+**Fait le 28/11/2026**, moteur et page :
+
+- Moteur : `rust/conquete/src/engine/objectifs.rs` (tables, règle générale, épisodes, vue, commande « continuer ») ;
+  `Game.objectifs` (engine/mod.rs) ; appel quotidien dans `check_era` (prise.rs), avant la fin du siècle ; sauvegarde et
+  vue (views.rs), seulement quand la partie a des objectifs ; `/api/new` lit `campagne`, commande `objectifs`
+  (serveur.rs). `Game::new` ne change pas : `objectifs::choisir` se fait après.
+- Page : `web/js/objectifs.js` (choix à l'écran de départ, fenêtre, annonces, bouton de l'écran de fin) ; ui.js (la date
+  de la barre du haut et un bouton du menu ouvrent la fenêtre ; « Histoire » du journal montre les épisodes) ; main.js
+  (`campagne` envoyé à `/api/new`) ; style.css (quelques classes `ob-`). Rien d'ajouté au rail : la règle
+  `@media (max-height: 780px)` n'a pas bougé.
+- Essais : `rust/conquete/tests/objectifs.rs` (chaque place nommée existe sur sa carte sans ambiguïté, chaque
+  technologie et chaque camp des épisodes existe ; règle générale en Aquitaine et sur la Côte de l'Ivoire ; dates
+  limites ; victoire puis « continuer » ; défaite à la date ; épisode réussi et épisode manqué ; partie sans fin
+  inchangée ; sauvegarde relue et ancienne sauvegarde ; IA sans objectif) ; `tests/objectifs.test.mjs` (fenêtre, choix,
+  annonces, écran de fin). Tous les essais du dépôt passent, **aucune référence à refaire** (une partie sans fin ne
+  change ni la sauvegarde, ni la vue, ni le hasard).
+- Vérifié dans le navigateur (1280 × 800 et 1024 × 768) : écran de départ avec les trois choix, fenêtre des objectifs de
+  chaque campagne, un épisode qui commence en jouant.
+
+Reste (idées, non demandées) : montrer les objectifs du camp choisi dès l'écran de départ ; des épisodes pour les petits
+théâtres (Côte de l'Ivoire, Brésil, Madagascar, Indes orientales) ; une IA qui viserait les places de ses propres
+objectifs.

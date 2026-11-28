@@ -755,3 +755,15 @@ body.modal-diplo #proposals { display: none; }   /* (P10 : elles sont dans la fe
 .pol-cand .pol-portrait, .pol-cand .pol-vide { width: 48px; height: 48px; }
 .pol-resume { margin: 2px 0; }
 @media (max-width: 760px) { .pol-classes { grid-template-columns: 1fr; } }
+
+/* ------------------------------------------------------------- objectifs de campagne (objectifs.js) */
+.tb-date[data-act] { cursor: pointer; border-radius: 4px; }
+.tb-date[data-act]:hover .tb-day { color: var(--laiton-clair); }
+.tb-date[data-act]:focus-visible { outline: 2px solid var(--laiton); outline-offset: 2px; }
+.ob-liste { list-style: none; margin: 4px 0; padding: 0; }
+.ob-liste li { display: grid; grid-template-columns: 22px 1fr; gap: 4px; align-items: start; font-size: 15px; padding: 2px 0; }
+.ob-marque { font-weight: 700; text-align: center; }
+.ob-marque.ok { color: var(--sauge); }
+.ob-marque.non { color: #e07a6c; }
+.ob-ep { padding: 9px 11px; border: 1px solid var(--hair); border-radius: 8px; background: rgba(0,0,0,.14); margin: 6px 0; }
+.ob-perte { color: #ffb3a6; }
