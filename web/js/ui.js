@@ -351,6 +351,9 @@ export class UI {
     if (initial) return;
     this.decouv.onEvent(ev, initial);
     if (ev.kind === 'battle_end' && !ev.naval) this.map.combatDe?.().fin(ev);   // la petite scène rejoue la bataille sur son hexagone
+    // (une bataille navale réglée sans le joueur, une armée en cabotage interceptée : un bandeau ; la scène se joue sur le plateau,
+    // tout de suite ou quand la vue va sur la place, hex/marine.js)
+    if (ev.kind === 'battle_end' && ev.naval && !this.btSuivies.has(String(ev.bid))) this.toast(ev.text, ev.win ? 'good' : 'bad');
     if (ev.kind === 'battle_end' && this.btSuivies.has(String(ev.bid))) {
       this.btSuivies.delete(String(ev.bid));
       if (ev.naval) this.flottes.fin(ev); else this.finBt = ev;   // (en mer : la scène par phases, puis le résultat)

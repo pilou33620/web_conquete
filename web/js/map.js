@@ -546,10 +546,12 @@ export class MapView {
       if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
       rivers.push({ x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, a, txt: r.name, rank: r.rank });
     }
-    // (les « Bras de mer » des théâtres : des chenaux creusés sans nom propre, rivières Sainte-Marie, Sainte-Claire… ; pas de nom)
-    const lakes = this.m.waters.filter(w => w.name !== 'Bras de mer').map(w => {
+    // (les « Bras de mer » des théâtres : des poches creusées sans nom propre ; les chenaux nommés, rivières Sainte-Marie,
+    // Sainte-Claire et de Détroit, le long de leur axe : chenalAxe)
+    const lakes = this.m.waters.filter(w => w.name !== 'Bras de mer' && w.name !== 'Lac').map(w => {   // (« Lac » : sans nom dans Natural Earth)
       const xs = w.ring.map(p => p[0]), ys = w.ring.map(p => p[1]);
-      return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, txt: w.name, big: /Estuaire|Bassin/.test(w.name) };
+      return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, txt: w.name, big: /Estuaire|Bassin/.test(w.name),
+        ...(/^Rivière/.test(w.name) && { a: chenalAxe(w.ring) }) };
     });
     this.waterNames = { sea, rivers, lakes };
   }
@@ -586,9 +588,12 @@ export class MapView {
       if (z < (l.big ? 3 : 5.5)) continue;
       const [x, y] = this.toScreen(l.x, l.y);
       if (x < -100 || y < -40 || x > this.vw + 100 || y > this.vh + 40) continue;
+      if (this.hex && !this.plateau.eauEn(l)) continue;   // (un lac plus petit qu'un hexagone, que le plateau n'a pas : pas de nom sur la terre)
       ctx.font = `italic 600 ${Math.round(clamp(9 + z * 0.5, 11, 17))}px "EB Garamond", Georgia, serif`;
-      ctx.strokeStyle = halo; ctx.lineWidth = 3; ctx.strokeText(l.txt, x, y);
-      ctx.fillStyle = ink; ctx.fillText(l.txt, x, y);
+      ctx.save(); ctx.translate(x, y); if (l.a) ctx.rotate(Math.atan2(Math.sin(l.a) * this.K, Math.cos(l.a)));   // (l'axe du chenal, aplati comme la carte)
+      ctx.strokeStyle = halo; ctx.lineWidth = 3; ctx.strokeText(l.txt, 0, 0);
+      ctx.fillStyle = ink; ctx.fillText(l.txt, 0, 0);
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -3076,6 +3081,15 @@ export class MapView {
   drawWeather(ctx, dt, time) {
     this.cielDe().dessiner(ctx, dt, time);
   }
+}
+
+// l'angle (−π/2 à π/2, x vers la droite, y vers le bas) du grand axe d'un contour : celui de ses points les plus éloignés
+export function chenalAxe(ring) {
+  let best = [0, 0, -1];
+  for (const p of ring) for (const q of ring) { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (d > best[2]) best = [q[0] - p[0], q[1] - p[1], d]; }
+  let a = Math.atan2(best[1], best[0]);
+  if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
+  return a;
 }
 
 function roundRect(ctx, x, y, w, h, r) {

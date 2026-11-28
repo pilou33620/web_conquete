@@ -180,30 +180,19 @@ export class Plateau {
     }
   }
   // les bâtiments des emplacements des places, posés autour d'elles : [id de la place, hexagone, clé web_engine, hexagone
-  // d'eau voisin ou −1, avancement du chantier (0 à 1) ou null s'il est achevé]. Seules les places dont la vue donne les
-  // emplacements (`chains` : celles du joueur) en ont ; ceux du bord de l'eau d'abord, sur les hexagones qui la touchent. Un
-  // chantier (file `q`, `kind: "slot"`) est placé comme le bâtiment qu'il sera (un niveau de plus : à la place de l'ancien).
-  // De près seulement (hexagones de 4 cases, décor complet).
+  // d'eau voisin ou −1, avancement du chantier (0 à 1) ou null s'il est achevé, niveau]. Seules les places dont la vue donne les
+  // emplacements (`chains` : celles du joueur) en ont. Chaque chaîne a son hexagone, d'après son rang dans la liste des chaînes
+  // de la place (stable : celles qui y ont leur place, bâties ou non) : la n-ième chaîne du bord de l'eau (port, chantier naval,
+  // cale sèche, phare) sur le n-ième hexagone qui touche l'eau, la n-ième des autres sur le n-ième hexagone qui ne la touche pas ;
+  // un chantier qui commence ne déplace donc pas les bâtiments déjà là. Celles dont l'hexagone manque prennent ensuite le premier
+  // libre. Un chantier (file `q`, `kind: "slot"`) est placé comme le bâtiment qu'il sera (un niveau de plus : à la place de
+  // l'ancien). De près seulement (hexagones de 4 cases, décor complet).
   emplacements() {
     const N = this.N, out = [], pris = new Set(), niv = this.mp.rules?.cities?.chains || {};
     if (!N || N.leger || !this.st?.nodes) return out;
     for (const [id, p] of N.places) {
-      const ns = this.st.nodes[id], chs = ns?.chains;
-      if (!chs || !p.autour) continue;
-      const bats = [];
-      for (const c of chs) {
-        const q = ns.q?.find(e => e.kind === 'slot' && e.what === c.id);
-        // (la clé du niveau en chantier : celle des règles ; la plantation a la denrée de la place, déjà dans c.bat)
-        const bat = !q ? c.bat : c.id === 'plantation' || !c.niveau ? c.bat : niv[c.id]?.levels?.[q.lvl - 1]?.bat || c.bat;
-        if (bat && (q || c.niveau > 0)) bats.push([bat, q ? Math.round(20 * (1 - q.left / (q.total || 1))) / 20 : null]);
-      }
-      bats.sort((a, b) => MER.has(b[0]) - MER.has(a[0]));
-      const libres = p.autour.filter(([k]) => !pris.has(k));
-      for (const [bat, av] of bats) {
-        const j = MER.has(bat) ? Math.max(0, libres.findIndex(([, eau]) => eau >= 0)) : 0, h = libres.splice(j, 1)[0];
-        if (!h) break;
-        pris.add(h[0]); out.push([id, h[0], bat, MER.has(bat) ? h[1] : -1, av]);
-      }
+      const ns = this.st.nodes[id];
+      if (ns?.chains && p.autour) for (const b of batimentsPlace(ns, p.autour, pris, niv)) out.push([id, ...b]);
     }
     return out;
   }
@@ -281,7 +270,10 @@ export class Plateau {
     const batiments = [...this.N.ville, ...this.emp.map(e => e[1])].map(k => ({ case: this.local(k) })).filter(b => b.case >= 0);
     // (pour la vie du moteur, une case de terre du jeu est habitée même sans camp : bêtes dans les prés, fleurs)
     this.habite = proprio.map((o, i) => o >= 0 ? o : this.N.jeu[C.gl(i)] && !this.N.estEau(C.gl(i)) ? 99 : -1);
-    return { cases: { arbres: C.arbres, foret: C.foret, proprio }, batiments, routes: this.routes, forts: [], royaumes,
+    // (les clairières sous les troupes arrêtées, hex/armees.js : ni arbres ni bois, même dans le décor clairsemé de la qualité
+    // automatique, qui garde un arbre par hexagone de forêt ; l'hexagone prend la teinte d'un pré)
+    const cl = this.armees?.clairs, sans = t => cl?.size ? t.map((v, i) => cl.has(C.gl(i)) ? 0 : v) : t;
+    return { cases: { arbres: sans(C.arbres), foret: sans(C.foret), proprio }, batiments, routes: this.routes, forts: [], royaumes,
       saison: this.saison, meteo: { neige_sol: this.neige } };
   }
   // les places de ce niveau (combat.js et guerre.js y posent sièges et batailles), en unités du plateau (10 par hexagone)
@@ -296,7 +288,7 @@ export class Plateau {
   // (avec les bâtiments achevés de ses emplacements : la place n'est rebâtie que si ce qu'on y voit change)
   // (et ses chantiers, au vingtième près : refaite quand un chantier avance, pas à chaque état)
   cleLieu(ns) {
-    return ns ? `${ns.o}|${ns.f || 0}|${ns.lv?.[0] === 'incendie' ? 1 : 0}|${ns.chains?.filter(c => c.niveau > 0).map(c => c.bat) || ''}|${ns.chains ? ns.q?.filter(e => e.kind === 'slot').map(e => `${e.what}${e.lvl}:${Math.round(20 * e.left / (e.total || 1))}`) || '' : ''}` : '-';
+    return ns ? `${ns.o}|${ns.f || 0}|${ns.lv?.[0] === 'incendie' ? 1 : 0}|${ns.chains?.filter(c => c.niveau > 0).map(c => c.bat + c.niveau) || ''}|${ns.chains ? ns.q?.filter(e => e.kind === 'slot').map(e => `${e.what}${e.lvl}:${Math.round(20 * e.left / (e.total || 1))}`) || '' : ''}` : '-';
   }
   majLieux(st) {
     if (!st) return;
@@ -344,7 +336,7 @@ export class Plateau {
     if (emp.map(e => e[1]).join() !== this.sigEmp) this.etatMoteur(); else this.emp = emp;
     this.posesEmp = [];
     const chantiers = new Map();
-    for (const [id, k, cle, eau, av] of this.emp) {
+    for (const [id, k, cle, eau, av, niveau] of this.emp) {
       const i = this.local(k); if (i < 0) continue;
       const ns = this.lieux.get(id)?.ns, couleur = this.colors[ns?.o] || this.mp.rules?.neutral_color || '#8d8a7a', ruine = ns?.lv?.[0] === 'incendie';
       const [x, z] = this.centre(N, k);
@@ -362,10 +354,11 @@ export class Plateau {
         chantiers.set(c, m);
         continue;
       }
-      const b = E.M.maillageBatiment({ cle, couleur, epoque, saison: this.saison, neige: this.neige, ruine });
+      // (niveau : celui de la chaîne ; web_engine ne le lit que pour l'hôtel, les plantations le liront : SPEC-EMPIRE, « Page et rendu »)
+      const b = E.M.maillageBatiment({ cle, couleur, epoque, saison: this.saison, neige: this.neige, ruine, niveau });
       b.mesh.position.set(x - f.ox, E.P.dessus(i), z - f.oz); b.mesh.rotation.y = rot;
       this.villes.add(b.mesh); animer(b, couleur);
-      if (!ruine) this.posesEmp.push({ cle: `${k}|${cle}|${couleur}|${epoque}`, k, bat: cle, couleur, epoque, boites: b.boites, x, z, y: b.mesh.position.y, rot });
+      if (!ruine) this.posesEmp.push({ cle: `${k}|${cle}|${niveau}|${couleur}|${epoque}`, k, bat: cle, couleur, epoque, boites: b.boites, x, z, y: b.mesh.position.y, rot });
     }
     for (const [c, m] of this.chantiers) if (!chantiers.has(c)) E.T.jeter(m.groupe);
     this.chantiers = chantiers;
@@ -543,7 +536,38 @@ export class Plateau {
     S.cam.d = S.cam.cible = clamp(Math.max(hw, hh / K), 6, 120);
     S.scene.fog.near = 1e5; S.scene.fog.far = 2e5;
   }
+  // le plateau a-t-il de l'eau sous le nom d'un lac de map.js (o : { x, y } en cases, gardé par niveau) : un hexagone d'eau, ou un
+  // ruban de lac ou de bras de mer, sous le point ou à côté
+  eauEn(o) {
+    const N = this.N;
+    if (!N) return true;
+    if (o._n !== N) {
+      const g = N.g, h = indexEn(g, o.x, o.y);
+      N.rubans ??= new Set([...N.bras.flat(), ...N.lacs.flatMap(l => l.cases)]);
+      o._n = N; o._eau = h >= 0 && [h, ...g.voisins(g.liste[h]).map(v => v.i)].some(k => N.estEau(k) || N.rubans.has(k));
+    }
+    return o._eau;
+  }
   pret() { return !!this.fen; }
   dispose() { E.S.scene.remove(this.villes); E.S.scene.remove(this.habitants); E.S.scene.remove(this.armees.groupe); this.agents?.dispose(); }
 }
 const dist = (g, k, n) => Math.hypot(g.liste[k].gx - n.x, g.liste[k].gy - n.y);
+
+// Les bâtiments des emplacements d'une place (ns : son état dans la vue, chains et file q) sur ses hexagones libres (autour :
+// [hexagone, hexagone d'eau voisin ou −1], dans un ordre fixe), hors de `pris` (complété) : [hexagone, clé, eau, avancement ou
+// null, niveau]. Voir Plateau.emplacements. niv : rules.cities.chains (la clé du niveau en chantier).
+export function batimentsPlace(ns, autour, pris, niv = {}) {
+  const voulus = [], rangs = [0, 0], out = [];
+  for (const c of ns.chains || []) {
+    const q = ns.q?.find(e => e.kind === 'slot' && e.what === c.id), mer = MER.has(c.bat), rang = rangs[+mer]++;
+    // (la clé du niveau en chantier : celle des règles ; la plantation a la denrée de la place, déjà dans c.bat)
+    const bat = !q ? c.bat : c.id === 'plantation' || !c.niveau ? c.bat : niv[c.id]?.levels?.[q.lvl - 1]?.bat || c.bat;
+    if (bat && (q || c.niveau > 0)) voulus.push({ bat, mer, rang, av: q ? Math.round(20 * (1 - q.left / (q.total || 1))) / 20 : null, niveau: q ? q.lvl : c.niveau });
+  }
+  const libres = autour.filter(([k]) => !pris.has(k)), bord = libres.filter(([, eau]) => eau >= 0), terre = libres.filter(([, eau]) => eau < 0);
+  const pose = new Map(), prendre = (v, h) => { pose.set(v, h); pris.add(h[0]); };
+  for (const v of voulus) { const h = (v.mer ? bord : terre)[v.rang]; if (h && !pris.has(h[0])) prendre(v, h); }
+  for (const v of voulus) if (!pose.has(v)) { const h = [...(v.mer ? bord : terre), ...(v.mer ? terre : bord)].find(([k]) => !pris.has(k)); if (h) prendre(v, h); }
+  for (const v of voulus) { const h = pose.get(v); if (h) out.push([h[0], v.bat, v.mer ? h[1] : -1, v.av, v.niveau]); }
+  return out;
+}

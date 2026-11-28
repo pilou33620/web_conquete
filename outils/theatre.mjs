@@ -39,7 +39,7 @@ const lireNE = f => {
 };
 
 // ------------------------------------------------------------------ la carte du théâtre (carte.mjs)
-const { ENTIERS, COUPES, DETROITS, FLEUVES, PAYS, CULTURES = {}, NOM_LAC = {}, PORTS_ADMIS = [], ESTUAIRES = [] } = CARTE;
+const { ENTIERS, COUPES, DETROITS, FLEUVES, PAYS, CULTURES = {}, NOM_LAC = {}, NOM_POCHE = [], PORTS_ADMIS = [], ESTUAIRES = [] } = CARTE;
 const { LON0, LON1, LAT0, LAT1, LAT_REF, KM } = CARTE.cadre || {};
 if (CARTE.id !== ID || CARTE.geo !== THEATRES[ID][0]) stop(`carte.mjs : id ${CARTE.id} et geo ${CARTE.geo} attendus ${ID} et ${THEATRES[ID][0]}`);
 if (![LON0, LON1, LAT0, LAT1, LAT_REF, KM].every(Number.isFinite) || LON0 >= LON1 || LAT0 >= LAT1 || LON0 < -180 || LON1 > 180 || LAT0 < -85 || LAT1 > 85) stop('carte.mjs : cadre { LON0, LON1, LAT0, LAT1, LAT_REF, KM } invalide');
@@ -401,7 +401,14 @@ const waters = [];
   }
   waters.sort((a, b) => b._a - a._a || a.ring[0][0] - b.ring[0][0]);
   for (const w of waters) delete w._a;
-  for (const ring of contours.get(POCHE) || []) waters.push({ name: 'Bras de mer', ring });
+  // (les poches de mer fermées : « Bras de mer », sauf celles qui ont un nom dans carte.mjs, NOM_POCHE [nom, lon, lat] : la poche
+  // dont l'emprise contient le point, la plus proche s'il y en a deux)
+  for (const ring of contours.get(POCHE) || []) {
+    const xs = ring.map(q => q[0]), ys = ring.map(q => q[1]), [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const ici = NOM_POCHE.filter(([, lon, lat]) => lon >= x0 && lon <= x1 && lat >= y0 && lat <= y1)
+      .sort((a, b) => km([a[1], a[2]], [(x0 + x1) / 2, (y0 + y1) / 2]) - km([b[1], b[2]], [(x0 + x1) / 2, (y0 + y1) / 2]));
+    waters.push({ name: ici[0]?.[0] || 'Bras de mer', ring });
+  }
 }
 
 // ------------------------------------------------------------------ 4. fleuves

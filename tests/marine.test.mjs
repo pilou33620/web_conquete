@@ -175,3 +175,38 @@ test('les grilles compactées de la carte Monde se déplient (geo.rs rle)', () =
   assert.deepEqual([...deRle(b('AMgB'), 200)], new Array(200).fill(0));
   assert.deepEqual([...deRle(b('AQICAAAB'), 3, 2)], [1, 2, 1, 2, 0, 0]);
 });
+
+// (RESTE-A-FAIRE, « Marine ») une flotte ennemie perdue de vue en route vers une balise, l'interception d'une armée en cabotage,
+// une bataille navale réglée hors de la fenêtre
+test('marine : départ d’une flotte perdue de vue, interception et bataille hors de la fenêtre rejouées', async () => {
+  const { Marine, sceneRejouee } = await import(pathToFileURL(join(JS, 'hex', 'marine.js')).href);
+  // la scène d'une bataille : les navires de sa vue, sinon ceux des flottes proches de l'état d'avant ; une armée interceptée : une flûte
+  const fin = { kind: 'battle_end', naval: true, x: 10, y: 20, a: 'GB', d: 'FR', bid: 'b1', coules: [0, 1], pris: [0, 0], vent: 1 };
+  const avant = { flottes: [{ id: 'g', proprio: 'GB', case: [12, 21], navires: { vaisseau: 2 } }, { id: 'loin', proprio: 'FR', case: [50, 2], navires: { flute: 3 } }] };
+  assert.deepEqual(sceneRejouee(fin, null, avant, 0).o.camps, [{ o: 'GB', navires: { vaisseau: 2 } }, { o: 'FR', navires: { fregate: 1 } }]);
+  const vue = { sides: [{ o: 'GB', navires: { corvette: 1 } }, { o: 'FR', navires: { fregate: 2 } }], vent: 0 };
+  assert.deepEqual(sceneRejouee(fin, vue, avant, 0).o, { x: 10, y: 20, camps: vue.sides.map(s => ({ o: s.o, navires: s.navires })), vent: 0, coules: [0, 1], pris: [0, 0] });
+  const inter = sceneRejouee({ ...fin, interception: true, coules: undefined }, null, avant, 0).o;
+  assert.deepEqual([inter.camps[1], inter.coules], [{ o: 'FR', navires: { flute: 1 } }, [0, 0]]);
+  // la marine du plateau, sur un plateau factice (fenêtre du banc)
+  const appels = { mois: [], scenes: [], etats: [] }, M = { jouerMoisMarine: r => appels.mois.push(r), majMarine: e => appels.etats.push(e), sceneNavale: o => appels.scenes.push(o) };
+  const pl = { N: Object.assign(N, { places: new Map() }), C: {}, mp: { m: md, rules, colors: {} }, local, sale: false };
+  const mar = new Marine(pl, M);
+  const base = { year: 1790, me: { code: 'GB' }, nodes: [], armies: [], events: [] };
+  mar.maj({ ...base, flottes: [{ id: 'e', proprio: 'FR', case: [18, 25], navires: { fregate: 1 }, chemin: [], ordre: 'route' }] });
+  // la flotte ennemie en route vers une balise disparaît de la vue sans départ annoncé : elle part de là où on la voyait
+  mar.maj({ ...base, flottes: [] });
+  assert.equal(mar.partis.get('e')?.d.sortie, false);
+  const e1 = mar.ctx().partis.get('e');
+  assert.ok(e1 && !('sortie' in etatMarine({ ...base, flottes: [] }, mar.ctx()).flottes.find(f => f.id === 'e')), 'vers la balise la plus proche');
+  // une bataille hors de la fenêtre : en attente, pas de canonnade
+  mar.maj({ ...base, flottes: [], events: [{ ...fin, x: 2, y: 2 }] });
+  assert.equal(mar.rejeux.length, 1);
+  assert.ok(!appels.mois.some(r => r.combats?.length) && !appels.scenes.length);
+  // une armée interceptée dans la fenêtre : la scène navale se joue aussitôt (approche, puis bordées et fin)
+  mar.maj({ ...base, flottes: [], events: [{ ...fin, bid: 'b2', interception: true, x: 18, y: 25 }] });
+  assert.equal(appels.scenes[0]?.phase, 'approche');
+  assert.equal(appels.scenes[0].camps[1].navires.flute, 1);
+  mar.scene(null);   // (une scène de flottes.js interrompt le rejeu)
+  assert.equal(mar.rejeu, null);
+});

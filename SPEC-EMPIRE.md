@@ -1076,3 +1076,70 @@ rien refaire, `tests/references/*` identiques à l'octet.
 - `compute_income` (~11 %) : une version en flottants de `node_output` / `node_extra` serait exacte (petits entiers) mais
   demande de récrire `node_extra` (aussi lu par la vue).
 - Pas de mesure sur Raspberry Pi.
+
+### Page et rendu (RESTE-A-FAIRE n° 4) — 28/11/2026
+
+**Fait côté jeu** (rien dans `web/graphismes/`) :
+- **Carte** : voir SPEC-HEX, « Lacs étroits, rades, chenaux » (noms des chenaux des Grands Lacs, lacs étroits en rubans aux
+  niveaux de 4 et 8 cases, chaînes sans retour en arrière, rades bretonnes et lagune de Venise). Données : seuls les noms des
+  trois poches de `game/data/amerique.json` changent (« Bras de mer » → « Rivière Sainte-Marie », « Rivière Sainte-Claire »,
+  « Rivière de Détroit » ; `outils/theatre.mjs` les écrit d'après `NOM_POCHE` de la carte du théâtre ; le moteur ne lit que le
+  nom de la Gironde).
+- **Marine** (`hex/marine.js`, une ligne de `ui.js`) : une flotte d'un autre camp qu'on voyait faire route vers une balise
+  (ordre `route`) et qui sort de la vue sans départ annoncé (le moteur ne montre un départ ennemi que si la balise, en haute
+  mer, est vue) gagne la balise la plus proche et s'efface, de là où on la voyait (`partis`, `sortie: false`). Une armée en
+  cabotage interceptée (`battle_end` `interception`) et une bataille navale réglée sans le joueur hors de la fenêtre ont une
+  courte scène navale (`sceneNavale` : approche, bordées, fin ; flottes de la place cachées pendant la scène), tout de suite
+  si la place est dans la fenêtre, sinon quand la vue y vient (en touchant l'avis du fil, par exemple) dans les deux minutes
+  (`rejeux`, `sceneRejouee`) ; l'armée interceptée y est une flûte (ses chaloupes), rien n'est coulé. Une scène de
+  `flottes.js` (bataille suivie) interrompt un rejeu. Un bandeau donne le résultat des batailles navales non suivies.
+- **Armées en figurines** (`hex/armees.js`, `plateau.js etatDuMoteur`) : une troupe arrêtée (marche du tour finie) sur un
+  hexagone boisé y fait une clairière (ni arbres ni bois dans l'état donné au moteur : l'hexagone prend la teinte d'un pré),
+  gardée tant que le niveau de détail ne change pas ; au bivouac, un hexagone sans arbres d'abord. Une colonne en marche qui
+  passe sur l'hexagone d'une place y est masquée (elle entre dans la ville) au lieu de marcher sur les maisons.
+- **Bâtiments** (`plateau.js batimentsPlace`) : chaque chaîne a son hexagone d'après son rang dans la liste des chaînes de la
+  place (stable, bâties ou non) : la n-ième chaîne du bord de l'eau sur le n-ième hexagone qui touche l'eau, la n-ième des
+  autres sur le n-ième qui ne la touche pas ; un chantier qui commence ne déplace plus les bâtiments déjà là (seulement quand
+  les hexagones manquent). Le niveau de la chaîne est passé à `maillageBatiment` (`niveau`) et la place est rebâtie quand il
+  change.
+- **Nuit** (`carte/ciel.js`) : sur le plateau, plus de halos, fenêtres, réverbères ni phare de Cordouan en 2D (le moteur a
+  les siens) ; restent les feux, incendies et coups de canon (`LUM`). Les calques 2D (armées, étiquettes, ordres) prennent la
+  teinte de l'heure là où ils sont peints (`source-atop` sur le canevas 2D transparent : bleu nuit à 50 % de près, couchant
+  à 20 %, aube à 10 %, allégés de loin) ; plus de voile sur le plateau lui-même.
+
+**Vérifié** dans Chromium (rendu logiciel, aucune erreur de console) : Amérique (chenaux nommés, Saint-Laurent de très près,
+lacs du Canada), Europe (Finlande à 4 et 8 cases et de près, rade de Brest et golfe du Morbihan, Venise), Monde ; partie de
+`tests/partie_marine.rs` : Brest de jour, au soir et de nuit, chantier naval, interception injectée devant Brest (scène
+jouée), armée posée dans un bois (clairière), colonne sur l'hexagone de Paris (masquée). Essais : `tests/hex.test.mjs`
+(lacs étroits, chaînes sans retour, cases des petites eaux, bâtiments qui gardent leur hexagone), `tests/marine.test.mjs`
+(scène rejouée, interception, flotte perdue de vue).
+
+**Demandes à web_engine** (non faites ici) :
+- `rendu/plateau.js` `troncon()` / `ruban()` : aux virages serrés, la demi-largeur du bras (jusqu'à 0,44) dépasse le rayon de
+  courbure et le ruban se replie sur lui-même : de très près, de fins traits clairs restent dans le ruban du Saint-Laurent
+  (moins qu'avant, les retours en arrière des chaînes étant ôtés). Proposé : borner la demi-largeur de chaque point à
+  0,9 × le rayon de courbure local (ou tracer le bord intérieur par une courbe décalée sans boucle), pour l'eau, le fond de
+  sable et le liseré de roche. Rien à changer dans le jeu.
+- `rendu/modeles.js` `plantation(L, ex, E, culture)` : la même plantation aux trois niveaux (Plantation, Grande plantation,
+  Sucrerie). Proposé : lire `NIVEAU` (1 : maison de maître et trois rangs ; 2 : cinq rangs, séchoir ou moulin agrandi ;
+  3 : la sucrerie ou manufacture, cheminée) et mettre `niveau` dans la clé du cache de `maillageBatiment` pour les clés
+  `plantation_*` (aujourd'hui seulement `hotel`). Le jeu passe déjà `niveau` (`plateau.js`, bâtiments des emplacements).
+- `rendu/plateau.js` : un `eclaircir(points)` de campagne (comme `Champ.eclaircir` en bataille : les arbres sur l'emprise de
+  points `{ x, z, r }` s'ajourent en fondu dans le shader des arbres), pour les troupes en marche, que les arbres traversent
+  encore pendant les deux ou trois secondes de la marche du tour ; le jeu l'appellerait à chaque image depuis
+  `ArmeesPlateau.maj` avec la place de chaque troupe, et les clairières (qui changent la teinte de l'hexagone) disparaîtraient.
+- `rendu/plateau.js` `degager()` refait le décor de la carte en cours : appelé avant `construire()`, il rebâtit l'ancienne
+  fenêtre. Proposé : `etat.degages` lu par `construire(carte, etat)` (comme les bâtiments), pour dégager sans changer la teinte.
+- `rendu/marine.js` : une scène d'interception (`sceneInterception({ case, proprio, navires, armee: { proprio, effectif,
+  perdus } })` : les chaloupes de l'armée sous les bordées, quelques-unes qui coulent, le reste qui rebrousse chemin, d'après
+  `sceneChaloupes`, interne) ; le jeu l'appellerait dans `Marine.jouerRejeu` à la place de `sceneNavale` pour une interception.
+- `rendu/plateau.js` : une mare (`mares: [cases]`) pour les lacs ramassés plus petits qu'un hexagone (encore effacés).
+
+**Pas fait / écarts** :
+- Les lacs ramassés qui tiennent dans un seul hexagone restent effacés (leur nom aussi, désormais) ; la lagune de Venise
+  tombe presque toute sur des hexagones de mer à 20 km : seul son bout nord fait un ruban.
+- Le nom « Rivière de Détroit » se pose à côté de l'étiquette de la place de Détroit, qui le recouvre en partie.
+- Une bataille navale hors de la fenêtre n'est rejouée que si la vue y va dans les deux minutes ; les navires de la scène
+  sont ceux de sa dernière vue (ou des flottes proches de l'état d'avant), pas forcément ceux qui ont combattu jusqu'au bout.
+- Mesures de fluidité non refaites (rendu logiciel seulement) : une clairière ou une place dont le niveau change refait le
+  décor du moteur (`majEtat`), comme un chantier qui commence.
