@@ -994,6 +994,16 @@ pub fn player_state(g: &mut Game, since: i64) -> Val {
             // (SPEC-POLITIQUE, module 6) son caractère, et son attitude envers nous avec ses raisons
             fd.set("caractere", crate::engine::memoire::caractere(g, &code));
             fd.set("attitude", crate::engine::memoire::vue(g, &code, &p));
+            fd.set("technologies", f.at("techs")); // ses technologies (la page propose de les échanger)
+        }
+        // (SPEC-POLITIQUE, module 6) ses alliances, le tribut de protectorat qu'il verse (par jour) et les tributs qu'il a promis
+        let allies: Val = g.factions.keys().into_iter().filter(|o| *o != code.as_str() && g.status(&code, o.s()) == "alliance").collect();
+        fd.set("allies", allies);
+        if f.atb("overlord") {
+            fd.set("tribut", _round_v(&f.get_or("_tribute", 0), 2));
+        }
+        if f.get("tributs").truthy() {
+            fd.set("tributs", f.at("tributs").copy());
         }
         if !moi && crate::engine::commerce::casus_belli(g, &p, &code) {
             fd.set("cb", true); // (SPEC-EMPIRE, module 7) un incident de corsaires nous offre un casus belli contre lui
@@ -1057,7 +1067,15 @@ pub fn player_state(g: &mut Game, since: i64) -> Val {
         "code" => &p, "res" => rd(&me.at("res"), 1), "income" => rd(&me.at("income"), 2), "slider" => me.at("slider"),
         "research" => research, "techs" => me.at("techs"), "tech_dates" => me.get_or("tech_dates", dict! {}),
         "cov" => py::round_n(cov, 2), "tools_bonus" => py::round_n(tb, 3), "cap" => _round_v(&me.get_or("_cap", 0), 2),
-        "work" => me.get_or("_work", list![1.0, Val::None]), "upkeep" => rd(&me.get_or("_upkeep", dict! {}), 2),
+        "work" => me.get_or("_work", list![1.0, Val::None]), "upkeep" => {
+            // (SPEC-POLITIQUE, module 4) l'entretien des agents, payé chaque mois (agents::mois), ramené à un jour comme le reste
+            let up = rd(&me.get_or("_upkeep", dict! {}), 2);
+            let ag = crate::engine::agents::entretien(g, &p);
+            if ag > 0.0 {
+                up.set("agents", py::round_n(ag / 30.0, 2));
+            }
+            up
+        },
         "trade" => rd(&me.get_or("_trade", dict! {}), 2), "douane" => douane,
         "unit_costs" => Val::dict_from(R::UNITS().keys().into_iter().map(|u| { let c = g.unit_cost(&p, u.s()); (u, c) }).collect()),
         "unit_days" => Val::dict_from(R::UNITS().keys().into_iter().map(|u| { let d = py::round_n(g.unit_days(&p, u.s()), 1); (u, Val::from(d)) }).collect()),
@@ -1113,6 +1131,7 @@ pub fn player_state(g: &mut Game, since: i64) -> Val {
             let d = dict! {"id" => x.at("id"), "frm" => x.at("frm"), "action" => x.at("action"),
                 "amount" => x.at("amount"), "give" => x.at("give"), "get" => x.at("get"), "date" => x.at("date")};
             crate::diplomacy::vue_proposition(g, &x, &d); // (SPEC-POLITIQUE, module 6) clauses, exigence, appel
+            d.set("tn", TT::tours_left(g, x.atf("expires"))); // tours qui restent pour répondre
             d
         }).collect::<Val>(),
         "market" => dict! {"prices" => &g.market, "spread" => if has_port { list![1.15, 0.85] } else { list![1.4, 0.6] }}

@@ -87,3 +87,51 @@ test('fiche, clauses possibles et protectorats', () => {
   assert.deepEqual(d.places('47'), [], 'pas de chef-lieu à céder');
   assert.deepEqual(d.places('33'), [0]);
 });
+
+test('ce que la vue dit des autres camps : technologies, alliances, tributs, échéances', () => {
+  const TECHS = [{ id: 'a', name: 'Alpha', req: [] }, { id: 'b', name: 'Bêta', req: ['a'] }, { id: 'c', name: 'Gamma', req: ['z'] }, { id: 'd', name: 'Delta', req: [] }];
+  const u = ui([fac('33', { tributs: [{ a: '47', montant: 12, reste: 4 }] }),
+    fac('47', { technologies: ['a', 'c'], allies: ['24', '33'], tributs: [{ a: '33', montant: 5, reste: 2 }] }), fac('24', { over: '47', tribut: 1.25 })]);
+  u.rules.techs = TECHS;
+  u.st.me.techs = ['d'];
+  const d = new Diplomatie(u);
+  d.cible = '47';
+  // recevoir : les siennes que nous pouvons apprendre ; donner : les nôtres qu'il n'a pas
+  assert.deepEqual(d.techs('recevoir').map(t => t.id), ['a']);
+  assert.deepEqual(d.techs('donner').map(t => t.id), ['d']);
+  const h = d.ficheHtml(d.fac('47'), true);
+  assert.match(h, /Allié de Dordogne/);
+  assert.ok(!/Allié[^<]*Gironde/.test(h), 'pas « allié de vous »');
+  assert.match(h, /Il connaît 2 technologies que vous n’avez pas : Alpha, Gamma/);
+  assert.match(h, /Il vous verse un tribut de 5 livres par tour \(encore 2 tours\)/);
+  assert.match(h, /Vous lui versez un tribut de 12 livres/);
+  assert.match(d.ficheHtml(d.fac('24')), /lui verse 1,3 livres \/j/, 'le tribut réel d’un protectorat');
+  // l'ultimatum « rompre » ne propose que ses vraies alliances, sans vous
+  d.ult = { type: 'rompre' };
+  const ult = d.ultimatumHtml(d.fac('47'));
+  assert.match(ult, /value="24"/);
+  assert.ok(!ult.includes('value="33"'));
+  // l'échéance d'une proposition reçue
+  const p = { id: 'p', frm: '47', action: 'appel', contre: '24', tn: 3 };
+  assert.match(d.recueHtml(p), /Répondez d’ici 3 tours/);
+  assert.match(d.recueHtml({ ...p, tn: 1 }), /avant la fin du tour/);
+});
+
+test('accueil estimé : demandé au moteur, effacé quand le paquet change', async () => {
+  const u = ui([fac('33'), fac('47')]);
+  const envois = [];
+  u.api = { post: async (_, b) => { envois.push(b); return { ok: true, accepte: false, msg: 'Il refuserait : il y perdrait environ 120 livres.' }; } };
+  const d = new Diplomatie(u);
+  d.cible = '47';
+  assert.equal(d.estimeHtml().includes('Accueil'), false, 'rien sans clause');
+  d.prop.donner.push({ type: 'argent', montant: 100 });
+  await d.estimer();
+  assert.equal(envois.length, 1);
+  assert.deepEqual(envois[0], { cmd: 'diplo', sub: 'estimer', cible: '47', clauses: { donner: [{ type: 'argent', montant: 100 }], recevoir: [] } });
+  assert.match(d.estimeHtml(), /Accueil probable :<\/span> Il refuserait/);
+  assert.match(d.estimeHtml(), /dp-estime non/);
+  await d.estimer();
+  assert.equal(envois.length, 1, 'même paquet : pas de nouvelle demande');
+  d.prop.donner[0].montant = 500;
+  assert.equal(d.estimeHtml().includes('Accueil'), false, 'paquet changé : l’ancienne estimation ne vaut plus');
+});

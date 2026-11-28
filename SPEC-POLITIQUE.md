@@ -221,9 +221,24 @@ Fichiers : `diplomacy.rs` (section « SPEC-POLITIQUE, module 6 »), `engine/memo
   champs d'avant et, selon `action` : `"proposition"` → `clauses: {donner, recevoir}` (chaque clause avec `texte`),
   `contre_proposition` ; `"ultimatum"` → `exigence` ; `"appel"` → `contre` ; toujours un `texte`. `rules_payload` :
   `CARACTERES`, `CLAUSES` (clés en capitales, comme le dit la spec).
-- **Écarts / pas fait** : l'IA n'échange pas de technologies ni de régions entre IA d'elle-même (elle les évalue quand on
-  les lui propose) ; une proposition au joueur qui expire ne coûte rien ; le tribut est par tour (mois) et non annuel ;
-  les propositions au joueur gouverné par son IA (simulations) sont jugées par l'IA (`attend_le_joueur`).
+- **Accueil estimé** (28/11) : `diplomacy::estimer(g, frm, cible, clauses)` juge le paquet comme `proposer` sans rien
+  changer : `{ok, accepte, bilan (livres, à 10 près), contre (une contre-proposition probable), msg}` (« Il accepterait
+  volontiers. », « de justesse », « Il hésiterait… / Il refuserait : il y perdrait environ N livres ; il ferait sans doute
+  une contre-proposition. ») ; commande `{cmd: "diplo", sub: "estimer", cible, clauses}` (serveur.rs).
+- **Vue** (28/11) : chaque camp a `allies` (ses alliances, le joueur compris), `tribut` (le tribut de protectorat qu'il
+  verse, par jour : `_tribute`), `tributs` (ceux qu'il a promis, `[{a, montant, reste}]`) ; les autres camps
+  `technologies` (la liste de `techs`, qui reste leur nombre) ; chaque proposition reçue `tn` (tours qui restent avant
+  `expires`).
+- **Échanges entre IA** (28/11, `ai/gouvernement.rs::diplomacy`) : avec un voisin, un allié ou un partenaire commercial
+  qu'elle ne déteste pas (attitude ≥ 0), chaque paire regardée tous les `ECHANGE_JOURS` (180) jours, un accord proposé au
+  plus par période : `diplomacy::echange_tech` (la technologie la plus chère qu'elle peut apprendre de l'autre, contre la
+  moins chère des siennes qui suffit, sinon contre de l'argent, au plus la moitié de son coût), sinon
+  `diplomacy::rachat_region` (la place la plus précieuse de son département que tient l'autre, contre une place du
+  département de l'autre qu'elle tient, complétée d'argent : au plus quatre fois sa valeur et 40 % du trésor). Sans
+  tirage du hasard ; l'autre IA juge par `evaluer` comme toute proposition.
+- **Écarts / pas fait** : une proposition au joueur qui expire ne coûte rien ; le tribut est par tour (mois) et non
+  annuel ; les propositions au joueur gouverné par son IA (simulations) sont jugées par l'IA (`attend_le_joueur`) ;
+  l'IA ne propose ces échanges qu'aux autres IA (pas au joueur).
 
 #### Page (P10) — fait
 
@@ -241,8 +256,10 @@ Fichiers : `web/js/diplomatie.js` (nouveau, classe `Diplomatie`), points d'accro
 - **Proposition composée** : « Vous donnez / Vous recevez », clauses ajoutées par boutons (seules celles que la situation
   permet : paix en guerre, indépendance entre protecteur et protégé…), région sur une liste ou touchée sur la carte
   (« Sur la carte »), technologie sur une liste, montants, tribut montant × tours ; « Proposer » → réponse du moteur, et la
-  contre-proposition (ses propositions en attente) clause par clause avec « Accepter » / « Refuser ». Pas d'estimation de
-  l'accueil : le moteur n'en donne pas.
+  contre-proposition (ses propositions en attente) clause par clause avec « Accepter » / « Refuser ». **Accueil probable**
+  (28/11) au-dessus de « Proposer » : demandé au moteur (`sub: "estimer"`) à chaque clause ajoutée ou retirée et à chaque
+  champ changé (écouteur `change` de `ui.js`), effacé dès que le paquet ne correspond plus. Les technologies d'une clause
+  sont celles que l'autre peut apprendre de vous (donner) ou vous de lui (recevoir), d'après `technologies`.
 - **Ultimatum** (région, tribut, rupture d'alliance ; avertissement du casus belli, confirmation) et **appel aux armes**
   (un allié contre un de vos ennemis qu'il ne combat pas).
 - **Propositions reçues** : propositions composées (vues du côté du joueur), ultimatums (menace, ce qu'on perd à céder ou à
@@ -251,10 +268,11 @@ Fichiers : `web/js/diplomatie.js` (nouveau, classe `Diplomatie`), points d'accro
   flottante s'efface). Les anciennes actions gardent leur affichage.
 - **Protectorats** (haut de la fenêtre Diplomatie) : les vôtres (tribut, « Accorder l'indépendance ») ; protégé : votre
   protecteur, « Demander l'indépendance… » (la fenêtre Négocier avec la clause, à compléter).
-- **Manque dans la vue du moteur** : les technologies des autres camps (la liste « recevoir » propose celles dont vous avez
-  les prérequis ; le moteur refuse les autres), les alliances entre autres camps (rupture : liste de tous les camps), le
-  montant du tribut d'un protectorat (`_tribute`) et des tributs promis (`tributs`), l'échéance d'une proposition reçue
-  (`expires`), une estimation de l'accueil.
+- **Ce que la vue donne depuis le 28/11** : dans la fiche, les alliances du camp (« Allié de… »), ses technologies que vous
+  n'avez pas, les tributs promis entre vous deux, le tribut réel d'un protectorat (par tour ou par jour) ; dans les
+  protectorats, le montant versé ; l'ultimatum « rompre » ne propose que ses vraies alliances ; l'échéance de chaque
+  proposition reçue (« Répondez d'ici N tours », aussi pour les anciennes actions de `ui.js`). Essais :
+  `tests/diplomatie.test.mjs` (fiche, technologies, ultimatum, échéance, accueil estimé).
 
 ### Module 8 (T1, outil d'équilibre) — 24/11/2026
 
@@ -370,8 +388,16 @@ Fichiers : `web/js/diplomatie.js` (nouveau, classe `Diplomatie`), points d'accro
   erreur. Pas d'avalanche ; plutôt rares hors des dates de l'histoire et des impôts lourds du joueur.
 - **Pas fait / écarts** : les accroches d'impôt et d'ordre public sont dans `engine/prise.rs` (`set_tax`, `stab_targets`,
   où vivent ces fonctions) et non dans `economie.rs` ; la page (P9) n'est pas faite : le camp rebelle n'est pas dans
-  `rules.factions` (sa couleur et son nom sont dans `factions[i].politique.rebelle`, son nom dans `names`) ; pas de
-  flotte donnée aux rebelles ; un camp rebelle n'a pas de `caractere` (module 6) tant que R9 ne le pose pas.
+  `rules.factions` (sa couleur et son nom sont dans `factions[i].politique.rebelle`, son nom dans `names`).
+- **Fait le 28/11** : le camp rebelle reçoit les flottes du pays à quai dans les places qu'il prend (hors bataille, sans
+  armée à bord) et un `caractere` (`memoire::tirer_caractere`, le profil de son pays ; posé au chargement d'une ancienne
+  sauvegarde) ; `politique::nom_court` (le `short` du pays, pas une abréviation, ni pour une province d'avant 1790) dans
+  « Révolution de France », « Élections de… », « Guerre civile de… » et le nom du camp rebelle (« France
+  (républicains) » ; une ancienne sauvegarde garde le sien) ; `me.politique.impots` = `{impot: POL_IMPOT, injustice:
+  POL_INJUSTICE, cadastre: 1 + tax_unrest}` ; `me.politique.revolution` reste rempli pendant la décision de guerre
+  civile : `{classe (d'après le régime des rebelles), chance: None, decision: "guerre_civile", rebelles}`. Essais
+  `tests/politique.rs` (`noms_courts_et_constantes_de_l_impot`,
+  `la_guerre_civile_garde_la_revolution_dans_la_vue_et_donne_flottes_et_caractere`).
 
 #### Page (P9) — fait le 24/11/2026
 
@@ -405,10 +431,11 @@ Fichiers : `web/js/diplomatie.js` (nouveau, classe `Diplomatie`), points d'accro
 - **Essais** : `tests/politique.test.mjs` (estimation d'un impôt, camp rebelle inscrit, fenêtre, contexte, résumé) ;
   Chromium : panneau, nommer, renvoyer, impôts par classe, révolution au tour suivant, guerre civile et camp rebelle
   nommé et coloré, prise de tête des rebelles, iPad 1024 × 768 au toucher ; aucune erreur de console.
-- **Pas fait / manque au moteur** : `POL_IMPOT`, `POL_INJUSTICE` et le cadastre (`tax_unrest`) ne sont pas envoyés à la
-  page (l'estimation les recopie) ; « Révolution de Royaume de France » (`R::de` sur le nom long) ; la vue de
-  `me.politique.revolution` est vide pendant la décision de guerre civile (la page lit `rebelles`) ; un rail de huit ou
-  neuf boutons (avec P8 et P10) ne tient plus en hauteur sur iPad (768 px) sans le réduire.
+- **28/11** : `estimeImpot` lit `me.politique.impots` (chiffres du moteur, cadastre compris : la part d'un impôt au-delà de
+  0,5 est multipliée par `cadastre`) au lieu de recopier les constantes ; le contexte de la guerre civile lit
+  `revolution.rebelles`.
+- **Pas fait** : un rail de huit ou neuf boutons (avec P8 et P10) ne tient plus en hauteur sur iPad (768 px) sans le
+  réduire.
 
 ### Module 4, R7 agents-moteur (fait)
 
@@ -470,6 +497,15 @@ Fichiers : `web/js/diplomatie.js` (nouveau, classe `Diplomatie`), points d'accro
   université, capitale d'un allié ou d'un voisin en paix) ; une cible injoignable est oubliée 90 jours.
 - **Écarts, pas fait** : l'ancienne commande `spy` (et `g.spies`, `rules.spy`) reste pour la page actuelle (`ui.js`) :
   P8 la remplacera par les pions, puis elle pourra partir. Pas d'« accords secrets » ni de mariage par le diplomate (R9 lit
-  `diplomate_present`) ; pas de défense active des universités par l'IA (le contre-espionnage passif compte) ; l'entretien
-  des agents n'apparaît pas dans `me.upkeep`.
+  `diplomate_present`) ; pas de scène propre (web_engine) pour inciter, voler une technologie, poste à l'université,
+  dénoncer, expulsion.
+- **Fait le 28/11** : `me.upkeep.agents` (l'entretien des agents, payé chaque mois par `agents::mois`, ramené à un jour
+  comme le reste de `upkeep` ; absent sans agent), montré dans l'infobulle des livres et la fenêtre Production
+  (« payé chaque mois ») ; l'assassinat d'un général écrit « Le général X a été assassiné ; le général Y prend la tête de
+  la … » (plus « tombé au combat » : `Game::tuer_general` n'est plus appelé) ; **défense des universités par l'IA**
+  (`ai/agents.rs::intrus`) : un agent étranger vu (ni diplomate, ni allié) dans une de ses villes à collège fait former un
+  prêtre, y attire d'abord ses prêtres (dénoncer) et ses gentilshommes (duel), et le gentilhomme en poste à l'université
+  provoque en duel un gentilhomme intrus (chance ≥ 40 %) puis reprend son poste. Essais `tests/agents.rs`
+  (`l_entretien_des_agents_est_dans_la_vue`, `un_general_assassine_n_est_pas_tombe_au_combat`,
+  `l_ia_defend_ses_universites`).
 

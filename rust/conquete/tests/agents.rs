@@ -262,3 +262,62 @@ fn l_ia_recrute_et_mene_une_mission() {
         siens.iter().map(|a| (a.ats("type"), a.get("mission"))).collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn l_entretien_des_agents_est_dans_la_vue() {
+    let mut g = partie();
+    let p = g.player.clone();
+    let cap = capitale(&g, &p);
+    let vue = V::player_state(&mut g, 0);
+    assert!(!vue.at("me").at("upkeep").has("agents"), "sans agent, pas de ligne");
+    agent(&mut g, &p, "pretre", cap);
+    agent(&mut g, &p, "diplomate", cap);
+    let vue = V::player_state(&mut g, 0);
+    let par_mois = R::AGENTS().at("pretre").atf("entretien") + R::AGENTS().at("diplomate").atf("entretien");
+    assert!((vue.at("me").at("upkeep").atf("agents") - par_mois / 30.0).abs() < 0.01);
+}
+
+#[test]
+fn un_general_assassine_n_est_pas_tombe_au_combat() {
+    let mut g = partie();
+    let p = g.player.clone();
+    D::declare_war(&mut g, &p, FOE, true);
+    let lieu = capitale(&g, &p);
+    let (x, y) = g.node_xy(lieu);
+    let ar = g.armies.values().into_iter().find(|a| a.at("owner") == FOE && a.getb("gen")).expect("une armée ennemie avec un général");
+    ar.set("x", x);
+    ar.set("y", y);
+    let mut fait = false;
+    for _ in 0..60 {
+        let a = agent(&mut g, &p, "espion", lieu);
+        let avant = g.seq;
+        let (ok, msg) = AG::ordonner(&mut g, &p, &a.at("id"), &Val::from("assassiner"), &ar.at("id"));
+        assert!(ok, "{msg}");
+        let neufs: Vec<String> = g.events.iter().filter(|e| e.ati("seq") > avant).map(|e| e.ats("text")).collect();
+        assert!(!neufs.iter().any(|t| t.contains("tombé au combat")), "{neufs:?}");
+        if neufs.iter().any(|t| t.contains("a été assassiné ; le")) {
+            fait = true;
+            assert!(ar.getb("gen"), "un autre chef prend la tête de l'armée");
+            break;
+        }
+        g.agents = dict! {};
+    }
+    assert!(fait, "l'assassinat n'a jamais réussi");
+}
+
+#[test]
+fn l_ia_defend_ses_universites() {
+    let mut g = partie();
+    let p = g.player.clone();
+    let cap = capitale(&g, FOE);
+    CT::slots(&g.nodes.at(cap)).set("universite", 1);
+    // un gentilhomme des Landes en poste à l'université ; un des nôtres vient y voler leurs découvertes
+    let garde = agent(&mut g, FOE, "gentilhomme", cap);
+    let (ok, msg) = AG::ordonner(&mut g, FOE, &garde.at("id"), &Val::from("universite"), &Val::from(cap));
+    assert!(ok, "{msg}");
+    agent(&mut g, &p, "gentilhomme", cap);
+    let avant = g.seq;
+    jouer_mois(&mut g, 1);
+    let duel = g.events.iter().any(|e| e.ati("seq") > avant && e.ats("text").starts_with("Duel"));
+    assert!(duel, "le gardien n'a pas provoqué l'intrus");
+}

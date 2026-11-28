@@ -316,3 +316,61 @@ fn banc_revolutions() {
         }
     }
 }
+
+#[test]
+fn noms_courts_et_constantes_de_l_impot() {
+    // « Révolution de France », pas « de Royaume de France » ; une province d'avant 1790 garde son nom
+    let mut g = Game::new(geo(5), "FR", &Val::from("normal"), &Val::from(1), &Val::from("1700"));
+    assert_eq!(PO::nom_court(&g, "FR"), "France");
+    PO::revolution(&mut g, "FR", "peuple", None);
+    let x = g.pending_ev.iter().find(|x| x.at("ev") == "revolution").unwrap();
+    assert_eq!(x.ats("title"), "Révolution de France");
+    let g = partie_avec("33", "1700", 3, "normal");
+    assert_eq!(PO::nom_court(&g, "33"), g.fname("33"));
+    let mut g = partie_avec("33", "1790", 3, "normal");
+    assert_eq!(PO::nom_court(&g, "47"), g.fname("47"), "pas d'abréviation");
+    // la page lit les constantes de l'impôt et l'effet du cadastre
+    let vue = V::player_state(&mut g, 0);
+    let k = vue.at("me").at("politique").at("impots");
+    assert_eq!((k.atf("impot"), k.atf("injustice"), k.atf("cadastre")), (R::POL_IMPOT, R::POL_INJUSTICE, 1.0));
+    g.factions.at("33").at("techs").push("cadastre");
+    g.recompute_mods("33");
+    let vue = V::player_state(&mut g, 0);
+    assert!((vue.at("me").at("politique").at("impots").atf("cadastre") - 0.6).abs() < 1e-9);
+}
+
+#[test]
+fn la_guerre_civile_garde_la_revolution_dans_la_vue_et_donne_flottes_et_caractere() {
+    let mut g = partie_avec("33", "1700", 4, "normal");
+    agrandir(&mut g, "33", 12);
+    // un navire lancé dans un port, et sa copie à quai dans chacune des places du camp
+    let typ = R::NAVIRES().keys().into_iter().next().unwrap();
+    let port = (0..g.nodes.len() as i64).find(|&n| conquete::engine::marine::case_port(&g.geo, n).is_some()).unwrap();
+    g.nodes.at(port).set("owner", "33");
+    let n = g.nodes.at(port);
+    conquete::engine::marine::lancer(&mut g, &n, &dict! {"what" => &typ});
+    let modele = g.flottes.values().into_iter().next().expect("une flotte au port");
+    for (i, n) in g.owned("33").into_iter().enumerate() {
+        let f = modele.copy();
+        f.update(&dict! {"id" => format!("fl-essai-{i}"), "a_quai" => n.at("id")});
+        g.flottes.set(f.at("id"), f);
+    }
+    pol(&g, "33").at("classes").at("peuple").set("mecontentement", 92.0);
+    PO::revolution(&mut g, "33", "peuple", None);
+    let x = g.pending_ev.iter().find(|x| x.at("ev") == "revolution").unwrap();
+    x.at("choices").at(0).at("fx").at("politique").set("chance", 0.0);
+    assert!(PO::commande(&mut g, "33", &dict! {"sub" => "revolution", "choix" => "reprimer"}).getb("ok"));
+    // la décision de la guerre civile attend : la vue dit encore la révolution (la classe, les rebelles)
+    let vue = V::player_state(&mut g, 0);
+    let rv = vue.at("me").at("politique").at("revolution");
+    assert_eq!(rv.at("decision"), "guerre_civile", "{rv}");
+    assert_eq!(rv.at("classe"), "peuple");
+    assert_eq!(rv.at("rebelles"), "33r");
+    // le camp rebelle a un caractère, et les flottes de ses ports
+    assert!(R::CARACTERES().has(&g.factions.at("33r").at("caractere")));
+    for f in g.flottes.values() {
+        let o = g.nodes.at(f.at("a_quai")).ats("owner");
+        assert_eq!(f.ats("owner"), o, "la flotte suit son port");
+    }
+    assert!(g.flottes.values().iter().any(|f| f.at_is("owner", "33r")), "les rebelles ont une flotte");
+}

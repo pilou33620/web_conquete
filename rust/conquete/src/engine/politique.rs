@@ -57,6 +57,18 @@ fn _rng(g: &Game, code: &str, quoi: &str) -> Random {
 }
 
 /// « du peuple », « de la noblesse ».
+/// Le nom court d'un camp, pour « Révolution de France » plutôt que « de Royaume de France » : `short` des pays (pas une
+/// abréviation comme « Lot-et-G. »), sinon son nom.
+pub fn nom_court(g: &Game, code: &str) -> String {
+    let (fiche, nom) = (R::FACTIONS().get(code), g.fname(code));
+    if !fiche.is_dict() {
+        return nom;
+    }
+    let court = fiche.get("short");
+    // (une province d'avant 1790 garde son nom : ce n'est pas celui de la fiche)
+    if fiche.get("name") == nom.as_str() && court.is_str() && !court.s().contains('.') { court.string() } else { nom }
+}
+
 pub fn de_classe(c: &str) -> &'static str {
     if c == "peuple" { "du peuple" } else { "de la noblesse" }
 }
@@ -413,7 +425,7 @@ fn elections(g: &mut Game, code: &str) {
     p.set("mandat", mandat(g, "republique"));
     let t = format!(
         "Élections {} : {} ; nouveau chef du gouvernement, {}.",
-        R::de(&g.fname(code)),
+        R::de(&nom_court(g, code)),
         if opposition { "l'opposition l'emporte" } else { "la majorité est reconduite" },
         p.at("cabinet").at("chef").at("nom")
     );
@@ -498,7 +510,7 @@ pub fn revolution(g: &mut Game, code: &str, classe: &str, texte: Option<&str>) {
         if places >= R::GUERRE_CIVILE_PLACES { " et la guerre civile éclate" } else { "" }
     );
     let ev = dict! {
-        "id" => "revolution", "who" => list![code], "title" => format!("Révolution {}", R::de(&g.fname(code))), "text" => text,
+        "id" => "revolution", "who" => list![code], "title" => format!("Révolution {}", R::de(&nom_court(g, code))), "text" => text,
         "choices" => list![
             dict! {"label" => "Réprimer : envoyer la troupe", "fx" => fx("reprimer"), "ai" => w_rep},
             dict! {"label" => format!("Abdiquer : la {}", R::REGIMES().at(but(classe)).ats("label").to_lowercase()), "fx" => abdiquer, "ai" => w_abd},
@@ -652,7 +664,7 @@ pub fn guerre_civile(g: &mut Game, code: &str, classe: &str, regime: &str) -> Op
     let p0 = f.at("politique");
     let nom = format!(
         "{} ({})",
-        g.fname(code),
+        nom_court(g, code),
         match regime { "republique" => "républicains", "absolue" => "royalistes", _ => "constitutionnels" }
     );
     inscrire(&r, &nom, &couleur(regime));
@@ -674,7 +686,8 @@ pub fn guerre_civile(g: &mut Game, code: &str, classe: &str, regime: &str) -> Op
         "rel" => rel, "trade" => dict! {}, "truce" => dict! {}, "overlord" => Val::None, "war_since" => dict! {code => g.t},
         "mods" => dict! {}, "army_count" => 0, "stats" => dict! {"won" => 0, "lost" => 0, "captured" => 0, "killed" => 0},
         "start_nodes" => k, "alerts" => dict! {}, "tax" => f.at("tax"), "intel" => dict! {}, "prisoners" => dict! {},
-        "weary" => 0.0, "prestige" => 0.0, "treaties" => dict! {}, "tarif" => 0, "douaniers" => false, "last_war" => g.t, "refu" => 0.0
+        "weary" => 0.0, "prestige" => 0.0, "treaties" => dict! {}, "tarif" => 0, "douaniers" => false, "last_war" => g.t, "refu" => 0.0,
+        "caractere" => super::memoire::tirer_caractere(g.seed, &r) // (module 6 ; R::inscrire_rebelle lui a donné le profil de son pays)
     };
     g.factions.set(&r, &nf);
     let maison = FM::nouvelle(g, &r);
@@ -708,6 +721,13 @@ pub fn guerre_civile(g: &mut Game, code: &str, classe: &str, regime: &str) -> Op
             a.set("state", "idle");
         }
     }
+    // les flottes à quai dans ces places (hors bataille, sans armée à bord) passent aux rebelles
+    for fl in g.flottes.values() {
+        if fl.at_is("owner", code) && ids.has(fl.get("a_quai")) && !fl.get("bataille").truthy() && !fl.get("armee").truthy() {
+            fl.set("owner", r.as_str());
+            fl.update(&dict! {"dest" => Val::None, "chemin" => list![], "ordre" => "", "cible" => Val::None});
+        }
+    }
     // la mère patrie : la classe en colère est partie avec les rebelles
     let cl = p0.at("classes").at(classe);
     cl.set("mecontentement", (cl.atf("mecontentement") - 25.0).max(0.0));
@@ -722,7 +742,7 @@ pub fn guerre_civile(g: &mut Game, code: &str, classe: &str, regime: &str) -> Op
     let gn = g.geo.nodes.at(siege.at("id"));
     let t = format!(
         "Guerre civile {} : la révolution l'emporte à {} ; {} prend {} et proclame la {}.",
-        R::de(&g.fname(code)),
+        R::de(&nom_court(g, code)),
         gn.at("name"),
         nom,
         R::pl(k, "place", None),
@@ -917,16 +937,30 @@ pub fn vue(g: &Game, code: &str) -> Val {
     let rebelles = format!("{code}r");
     let rev = p.get("revolution");
     let attente = g.pending_ev.iter().find(|x| x.at_is("ev", "revolution") || x.at_is("ev", "guerre_civile")).map(|x| x.at("ev"));
+    let en_vie = g.factions.has(rebelles.as_str()) && g.factions.at(rebelles.as_str()).atb("alive");
+    let revolution = if rev.is_dict() {
+        dict! {"classe" => rev.at("classe"), "chance" => rev.at("chance"), "decision" => attente}
+    } else if en_vie && attente.as_ref().is_some_and(|e| *e == "guerre_civile") {
+        // (la révolution a vaincu : la classe soulevée est celle du régime des rebelles, la décision est la guerre civile)
+        let regime = g.factions.at(rebelles.as_str()).at("politique").ats("regime");
+        dict! {"classe" => if regime == but("noblesse") { "noblesse" } else { "peuple" }, "chance" => Val::None, "decision" => attente, "rebelles" => &rebelles}
+    } else {
+        Val::None
+    };
     dict! {
         "regime" => p.at("regime"), "cabinet" => cabinet,
         "candidats" => p.at("candidats").iter().map(|m| vue_ministre(g, &m)).collect::<Val>(),
         "classes" => classes,
         "mandat" => if p.at("mandat").is_some() { Val::from(TT::tours_left(g, p.atf("mandat"))) } else { Val::None },
-        "revolution" => if rev.is_dict() { dict! {"classe" => rev.at("classe"), "chance" => rev.at("chance"), "decision" => attente} } else { Val::None },
+        "revolution" => revolution,
         "repit" => TT::tours_left(g, p.get_or("repit", 0.0).f()),
         "rebelle_de" => p.get("rebelle_de"),
-        "rebelles" => if g.factions.has(rebelles.as_str()) && g.factions.at(rebelles.as_str()).atb("alive") { Val::from(rebelles) } else { Val::None },
+        "rebelles" => if en_vie { Val::from(rebelles) } else { Val::None },
         "seuils" => dict! {"agitation" => R::POL_ORDRE, "emeute" => R::SEUIL_EMEUTE, "revolution" => R::SEUIL_REVOLUTION, "mois" => R::REVOLUTION_MOIS},
+        // de quoi estimer l'effet d'un impôt (la page ne recopie pas les constantes) : points par point d'impôt au-delà de
+        // 0,5, injustice fiscale, et ce qu'il reste des hausses avec le cadastre (1 : sans lui)
+        "impots" => dict! {"impot" => R::POL_IMPOT, "injustice" => R::POL_INJUSTICE,
+                           "cadastre" => py::round_n((1.0 + g.mod_(code, "tax_unrest", 0.0)).max(0.0), 3)},
         "revolutions" => p.get_or("revolutions", 0), "guerres_civiles" => p.get_or("guerres_civiles", 0)
     }
 }

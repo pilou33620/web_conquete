@@ -1859,6 +1859,7 @@ pub const TRIBUT_TOURS_MAX: i64 = 60;
 pub const CARTES_TOURS: i64 = 6;   // ce que montrent les cartes données
 pub const ULTIMATUM_RAPPORT: f64 = 1.5;   // une IA ne cède à un ultimatum que devant un camp au moins 1,5 fois plus fort
 pub const ULTIMATUM_CD: f64 = 365.0;   // jours entre deux ultimatums d'une IA au même camp
+pub const ECHANGE_JOURS: f64 = 180.0;   // jours entre deux échanges (technologie, place) qu'une IA propose à une autre IA
 // ------------------------------------------------------------------ les agents (SPEC-POLITIQUE, module 4)
 // Les quatre agents : coût (livres), entretien (livres par mois), jours de formation, bâtiments qui les forment
 // ([chaîne, niveau] : un seul suffit ; « capitale » : la capitale du camp), plafond (1 par type, +1 par place qui a un de

@@ -1160,6 +1160,59 @@ fn contre_proposition(game: &Game, ai: &str, frm: &str, cl: &Val, bilan: f64) ->
     None
 }
 
+/// Le complément en argent que `ai` ajoute à ce qu'il donne pour que `o` accepte `cl` (s'il le juge payable : au plus
+/// `plafond` livres et 40 % de son trésor). None : `o` refuse même ainsi.
+fn avec_argent(game: &Game, ai: &str, o: &str, cl: Val, plafond: f64) -> Option<Val> {
+    let (ok, bilan) = evaluer(game, o, ai, &cl);
+    if ok {
+        return Some(cl);
+    }
+    let m = (-bilan / MEM::trait_(game, o, "argent") / 10.0).ceil() * 10.0 + 10.0;
+    if m > plafond || m > 0.4 * game.factions.at(ai).at("res").atf("livres") {
+        return None;
+    }
+    cl.at("donner").push(dict! {"type" => "argent", "montant" => py::int(m)});
+    if evaluer(game, o, ai, &cl).0 { Some(cl) } else { None }
+}
+
+/// (IA entre IA) La technologie la plus chère que `ai` peut apprendre de `o`, contre la moins chère des siennes qui
+/// suffit à `o`, sinon contre de l'argent (au plus la moitié de son coût). None : rien à échanger.
+pub fn echange_tech(game: &Game, ai: &str, o: &str) -> Option<Val> {
+    let (ta, to) = (game.factions.at(ai).at("techs"), game.factions.at(o).at("techs"));
+    let apprenables = |de: &Val, pour: &Val| -> Vec<Val> {
+        de.iter().filter(|t| !pour.has(t) && R::TECH().at(t).at("req").iter().all(|q| pour.has(&q))).collect()
+    };
+    let cout = |t: &Val| R::TECH().at(t).atf("cost");
+    let voulue = apprenables(&to, &ta).into_iter().reduce(|a, b| if cout(&b) > cout(&a) { b } else { a })?;
+    let recevoir = || list![dict! {"type" => "technologie", "tech" => &voulue}];
+    let mut offres = apprenables(&ta, &to);
+    offres.sort_by(|a, b| cout(a).total_cmp(&cout(b)));
+    for t in offres {
+        let cl = dict! {"donner" => list![dict! {"type" => "technologie", "tech" => &t}], "recevoir" => recevoir()};
+        if evaluer(game, o, ai, &cl).0 {
+            return Some(cl);
+        }
+    }
+    avec_argent(game, ai, o, dict! {"donner" => list![], "recevoir" => recevoir()}, 0.5 * cout(&voulue))
+}
+
+/// (IA entre IA) Le rachat de la place la plus précieuse de son département (ou de son pays) que tient `o`, contre une place
+/// du département de `o` qu'il tient, complétée d'argent (au plus quatre fois ce que vaut la place). None : rien à racheter.
+pub fn rachat_region(game: &Game, ai: &str, o: &str) -> Option<Val> {
+    let cessible = |n: &Val, dept: &str, tenant: &str| {
+        let gn = game.geo.nodes.at(n.at("id"));
+        gn.at_is("dept", dept) && !(gn.at_is("type", "capitale") && gn.at_is("dept", tenant)) && !n.at("siege").truthy()
+    };
+    let la_plus = |l: Vec<Val>| l.into_iter().map(|n| n.ati("id")).reduce(|a, b| if valeur_region(game, b) > valeur_region(game, a) { b } else { a });
+    let voulue = la_plus(game.owned_nodes(o).iter().filter(|n| cessible(n, ai, o)).collect())?;
+    let donner = list![];
+    if let Some(r) = la_plus(game.owned_nodes(ai).iter().filter(|n| cessible(n, o, ai)).collect()) {
+        donner.push(dict! {"type" => "region", "node" => r});
+    }
+    let cl = dict! {"donner" => donner, "recevoir" => list![dict! {"type" => "region", "node" => voulue}]};
+    avec_argent(game, ai, o, cl, 4.0 * valeur_region(game, voulue))
+}
+
 /// Les cartes de `giver` montrées à `receiver` : ses villes, quelques tours (comme un rapport d'espion).
 fn donner_cartes(game: &mut Game, giver: &str, receiver: &str) {
     let until = TT::deadline(game, R::CARTES_TOURS, &[receiver]);
@@ -1307,6 +1360,41 @@ pub fn proposer(game: &mut Game, frm: &str, to: &Val, clauses: &Val) -> (Option<
         return (Some(false), format!("{texte}."));
     }
     (Some(false), format!("{nom} refuse : l'accord ne lui convient pas (il y perdrait {} livres).", py::int(-bilan)))
+}
+
+/// L'accueil qu'une IA ferait à une proposition de frm, sans l'envoyer (commande « estimer » de la page) :
+/// {ok, accepte, bilan (livres, arrondi à 10), contre (une contre-proposition probable), msg}. Ne change rien à la partie.
+pub fn estimer(game: &Game, frm: &str, to: &Val, clauses: &Val) -> Val {
+    let non = |msg: String| dict! {"ok" => false, "msg" => msg};
+    if !to.is_str() || !game.factions.has(to) || !game.factions.at(to).atb("alive") || *to == frm {
+        return non("Département invalide.".to_string());
+    }
+    let to = to.string();
+    if attend_le_joueur(game, &to) {
+        return non("Un joueur répond lui-même.".to_string());
+    }
+    if let Some(why) = diplomatie_bloquee(game, frm, &to, "proposer") {
+        return non(why);
+    }
+    let cl = match lire_clauses(game, frm, &to, clauses) {
+        Ok(cl) => cl,
+        Err(e) => return non(e),
+    };
+    let (ok, bilan) = evaluer(game, &to, frm, &cl);
+    let contre = !ok && attend_le_joueur(game, frm) && contre_proposition(game, &to, frm, &cl, bilan).is_some();
+    let perte = py::int((-bilan / 10.0).round() * 10.0);
+    let msg = if ok && bilan >= 100.0 {
+        "Il accepterait volontiers.".to_string()
+    } else if ok {
+        "Il accepterait, de justesse.".to_string()
+    } else {
+        format!(
+            "Il {} : il y perdrait environ {perte} livres{}.",
+            if bilan > -150.0 { "hésiterait, et refuserait sans doute" } else { "refuserait" },
+            if contre { " ; il ferait sans doute une contre-proposition" } else { "" }
+        )
+    };
+    dict! {"ok" => true, "accepte" => ok, "bilan" => py::int((bilan / 10.0).round() * 10.0), "contre" => contre, "msg" => msg}
 }
 
 /// Une exigence d'ultimatum, vérifiée : {type: "region", node} (une place de `cible`), {type: "tribut", montant, tours},

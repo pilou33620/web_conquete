@@ -436,6 +436,10 @@ impl App {
                 }
                 return Ok(dict! {"ok" => false, "msg" => "Nom invalide."});
             }
+            "diplo" if body.get("sub") == "estimer" => {
+                // (SPEC-POLITIQUE, module 6) l'accueil d'une proposition, sans l'envoyer
+                return Ok(D::estimer(g, p, &body.get_or("cible", body.get("to")), &body.get_or("clauses", dict! {})));
+            }
             "diplo" if body.has("sub") => {
                 // (SPEC-POLITIQUE, module 6) propositions composées, ultimatums, appels aux armes, réponses
                 let (ok, msg) = D::commande(g, p, &body);

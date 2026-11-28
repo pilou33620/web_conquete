@@ -708,6 +708,8 @@ body:has(#start:not([hidden])) #monde { z-index: 46; top: 12px; left: auto; righ
 .dp-lu { gap: 8px; margin: 4px 0 6px; }
 .dp-rep { padding: 6px 10px; border-left: 3px solid var(--laiton); background: rgba(0,0,0,.18); }
 .dp-rep.ok { border-color: var(--sauge); } .dp-rep.non { border-color: #b8564a; }
+.dp-estime { margin: 6px 0; font-size: 14.5px; min-height: 1.2em; } .dp-estime .lab { color: var(--laiton); }
+.dp-estime.ok { color: #b9d9a8; } .dp-estime.non { color: #ffb4a6; }
 .dp-contres { margin-top: 8px; }
 .dp-avert { color: #ffcf85; font-size: 14.5px; }
 .dp-protect { margin: 0 0 10px; padding: 6px 10px; border: 1px solid var(--hair); border-radius: 8px; }
