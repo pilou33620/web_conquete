@@ -720,6 +720,15 @@ impl AI {
                 (t == "capitale" || t == "ville") && !n.atb("siege") && n.at("queue").len() < 2
             })
             .collect();
+        // (SPEC-UNITES) la Garde ou un régiment national de la même famille, une fois sur deux quand il se lève et se paie
+        let variante = R::variantes(&code, &typ).into_iter().find(|v| {
+            g.can_pay(&code, &g.unit_cost(&code, v.s())) && cands.iter().any(|n| g.can_recruit(&code, n.ati("id"), v).0)
+        });
+        if let Some(v) = variante {
+            if self.rng.random() < 0.5 {
+                typ = v.string();
+            }
+        }
         let vt = Val::from(&typ);
         if typ != "ligne" && !cands.iter().any(|n| g.can_recruit(&code, n.ati("id"), &vt).0) {
             typ = "ligne".to_string(); // technologie manquante, ou unité régionale levée ailleurs

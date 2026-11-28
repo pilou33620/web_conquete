@@ -465,7 +465,7 @@ impl Game {
         if a.is_some() && a.getb("gen") {
             let tr = a.at("gen").at("trait");
             let typ = r.at("type");
-            if tr == "cavalier" && typ == "cavalerie" {
+            if tr == "cavalier" && cls == "cavalerie" {
                 k += 0.20;
             } else if tr == "artilleur" && typ == "artillerie" {
                 k += 0.25;

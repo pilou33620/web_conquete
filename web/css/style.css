@@ -186,6 +186,32 @@ span.turn-why { padding: 8px 10px; }
 .cu .cu-b i.mor { background: #7fae6b; }
 .cu.on { border-color: var(--laiton-clair); box-shadow: inset 0 0 0 2px var(--laiton); background: linear-gradient(rgba(70,62,38,.95), rgba(36,40,40,.95)); }
 .cu[data-act]:hover { border-color: var(--laiton); }
+/* cartes d'unité (SPEC-UNITES) : chevrons, régiment national, Garde, coin « i » de la fiche, fiche flottante */
+.ucw { position: relative; flex: none; display: grid; }
+.cu .cu-m small { display: block; font-size: 9px; font-weight: 400; opacity: .85; margin-top: 1px; }
+.cu .cu-x .chev { width: 9px; height: 13px; display: block; }
+.cu.nat { border-color: rgba(127,178,224,.7); }
+.cu.elite { border-color: var(--laiton-clair); }
+svg.chev { width: 10px; height: 13px; vertical-align: -2px; color: var(--laiton-clair); margin-left: 3px; }
+.cu-i { position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  font: italic 700 12px/1 Georgia, serif; color: var(--papier); background: rgba(20,22,24,.75); border: 1px solid rgba(201,192,168,.6); cursor: help; }
+.cu-i::after { content: ""; position: absolute; inset: -9px; }   /* une cible de 36 px au doigt */
+.cards .cu-i { top: auto; bottom: 30px; width: 16px; height: 16px; font-size: 11px; }
+.unit-card:disabled { pointer-events: none; }   /* (le survol passe à la carte : sa fiche) */
+.ucw > .unit-card { padding-right: 26px; }
+.uk { display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 3px; font-size: 10.5px; font-weight: 600; vertical-align: 1px; }
+.uk.nat { background: rgba(127,178,224,.22); color: #b9d6f0; }
+.uk.elite { background: rgba(201,170,90,.25); color: var(--laiton-clair); }
+#ufiche { position: fixed; z-index: 40; width: min(330px, calc(100vw - 16px)); padding: 9px 11px 8px; background: rgba(30,33,36,.97);
+  border: 1px solid var(--laiton); border-radius: 6px; box-shadow: 0 6px 22px rgba(0,0,0,.5); color: var(--papier); font-size: 13px; line-height: 1.35; }
+#ufiche .uf-t { font-weight: 700; font-size: 14.5px; }
+#ufiche .uf-s { font-size: 12px; color: var(--laiton-clair); }
+#ufiche .uf-d { margin: 4px 0 6px; color: var(--papier-2); font-style: italic; }
+#ufiche .uf-kv { display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; margin: 0 0 5px; }
+#ufiche .uf-kv dt { color: var(--papier-2); }
+#ufiche .uf-kv dd { margin: 0; }
+#ufiche .uf-f { color: #b8dca0; }
+#ufiche .uf-w { color: #ffb3a6; }
 /* la date en bas à droite, dans un cadre d'ardoise, comme dans Ultimate General (sur les grands écrans) */
 @media (min-width: 1101px) {
   #topbar .tb-date { position: fixed; right: 12px; bottom: calc(12px + var(--safe-b)); z-index: 16; min-width: 190px; padding: 8px 14px 9px;

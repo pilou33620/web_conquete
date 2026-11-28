@@ -83,7 +83,7 @@ const RANG_INF = { legere: 0, chasseurs: 0, ligne: 1, milice: 1, grenadiers: 2, 
 export function compoColonne(regs, cls, leger, gen) {
   const inf = [], cav = [], art = [], c = [];
   for (const r of regs) { const k = cls(r[1]); (k === 'cavalerie' ? cav : k === 'artillerie' ? art : inf).push(r); }
-  inf.sort((p, q) => (RANG_INF[p[1]] ?? 1) - (RANG_INF[q[1]] ?? 1));
+  inf.sort((p, q) => (RANG_INF[p[1]] ?? (leger(p[1]) ? 0 : 1)) - (RANG_INF[q[1]] ?? (leger(q[1]) ? 0 : 1)));
   const escadrons = (r, part) => { for (let k = 0, n = clamp(Math.round(r[2] / 25 * part), 1, 8); k < n; k++) c.push({ k: 'cav', t: r[1], r: k, gap: 1.4 }); };
   let nb = 0;
   const bataillon = r => {
@@ -405,8 +405,9 @@ export class Guerre {
     let L = this.looks.get(k);
     if (!L) {
       const col = this.map.colors[code] || '#8d8a7a';
-      L = tenue('fr', TYPE_TENUE[type] || type);
-      L.habit = teinteHabit(type, col); L.chabraque = L.habit; L.col = col; L.cle = k;
+      const fam = this.map.rules?.units?.[type]?.base || type;   // (SPEC-UNITES) une variante a l'uniforme de sa famille
+      L = tenue('fr', TYPE_TENUE[fam] || fam);
+      L.habit = teinteHabit(fam, col); L.chabraque = L.habit; L.col = col; L.cle = k;
       if (L.habits) L.habits = L.habits.map(h => mix2(h, col));
       this.looks.set(k, L);
     }

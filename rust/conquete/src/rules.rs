@@ -154,7 +154,7 @@ fn UNITS_base() -> Val { dict!{
                       "cost" => dict!{"livres" => 160, "armes" => 30, "recrues" => 200}, "days" => 14, "upkeep_v" => 0.6, "upkeep_l" => 1.1,
                       "terrain" => dict!{"Plaine" => 0.85, "Forêt" => 1.25, "Lande" => 1.0, "Marais" => 1.0, "Vignoble" => 1.05, "Collines" => 1.35,
                                "Montagne" => 1.6, "Haute montagne" => 1.7},
-                      "where" => tup!["64"], "desc" => concat!("Infanterie légère des montagnes : redoutable en relief, s’use peu dans les cols. ",
+                      "where" => tup!["64"], "cols" => true, "desc" => concat!("Infanterie légère des montagnes : redoutable en relief, s’use peu dans les cols. ",
                                           "Levée seulement en Pays basque et en Béarn.")},
     "mitrailleuses" => dict!{"name" => "Mitrailleuses (batterie de Reffye)", "short" => "Mitrailleuses", "men" => 90, "speed" => 16, "power" => 2.2,
                           "cost" => dict!{"livres" => 320, "armes" => 70, "fer" => 40, "bois" => 20, "recrues" => 90}, "days" => 24, "upkeep_v" => 0.7, "upkeep_l" => 2.0,
@@ -198,19 +198,180 @@ fn UNITS_update(UNITS: &Val) {
     let royal_allemand = _merc(UNITS, "cavalerie", "Royal-Allemand (cavalerie)", "Royal-All.", "Cavaliers allemands au service de France : une cavalerie aguerrie, louée à prix d’or.");
     let legion = _merc(UNITS, "ligne", "Légion étrangère", "Légion", "Volontaires étrangers sous le drapeau français : une troupe dure, qui marche partout.");
     UNITS.update(&dict!{"suisses" => suisses, "irlandais" => irlandais, "royal_allemand" => royal_allemand, "legion" => legion});
+    // (SPEC-UNITES) la Garde et les régiments nationaux : des variantes des familles, à la suite
+    for (k, base, camps, name, short, desc, fx) in NATIONALES() {
+        let u = UNITS.at(base).copy();
+        u.set("base", base);
+        if !camps.is_empty() {
+            u.set("camps", Val::tuple(camps.iter().map(|c| Val::from(*c)).collect()));
+        }
+        u.set("name", name);
+        u.set("short", short);
+        u.set("desc", desc);
+        u.pop("where");
+        for (c, v) in fx.items() {
+            if c == "terrain" {
+                let t = u.at("terrain").copy();
+                t.update(&v);
+                u.set("terrain", t);
+            } else {
+                u.set(c, v);
+            }
+        }
+        UNITS.set(k, u);
+    }
+}
+
+/// (SPEC-UNITES) La Garde et les régiments nationaux : (clé, famille, camps (vide : tous), nom, nom court, description,
+/// ce qui change de la famille). `terrain` s'ajoute à celui de la famille ; les autres clés le remplacent.
+type Nationale = (&'static str, &'static str, &'static [&'static str], &'static str, &'static str, &'static str, Val);
+fn NATIONALES() -> Vec<Nationale> {
+    let c = |l: i64, a: i64, r: i64| dict!{"livres" => l, "armes" => a, "recrues" => r};
+    let cv = |l: i64, a: i64, r: i64, v: i64| dict!{"livres" => l, "armes" => a, "recrues" => r, "vivres" => v};
+    vec![
+        // la Garde (la clé « garde » est la Garde nationale, la milice)
+        ("garde_pied", "grenadiers", &[], "Gardes à pied (régiment de la Garde)", "Gardes",
+         "L’élite de l’armée, levée à la capitale : la plus forte infanterie, un moral qui ne plie pas. Chère, deux régiments au plus.",
+         dict!{"men" => 240, "power" => 1.7, "cost" => c(420, 60, 240), "days" => 26, "upkeep_v" => 0.8, "upkeep_l" => 2.6, "xp0" => 50,
+               "morale0" => 20, "max" => 2, "capitale" => true}),
+        ("garde_cheval", "cavalerie", &[], "Gardes à cheval (cavalerie de la Garde)", "G. à cheval",
+         "La cavalerie de la Garde, levée à la capitale : la charge la plus lourde, qui ne se débande pas. Un seul régiment.",
+         dict!{"speed" => 38, "power" => 1.85, "cost" => cv(480, 35, 200, 80), "days" => 30, "upkeep_v" => 1.3, "upkeep_l" => 2.8, "xp0" => 50,
+               "morale0" => 20, "moral_k" => 0.7, "max" => 1, "capitale" => true}),
+        // Europe
+        ("grenadiers_cheval", "cavalerie", &["FR"], "Grenadiers à cheval", "Gren. à ch.",
+         "Cavalerie lourde de la Maison du roi, puis de la Garde : une charge qui enfonce tout en plaine ; lente et chère.",
+         dict!{"speed" => 36, "power" => 1.55, "cost" => cv(320, 30, 200, 70), "days" => 22, "upkeep_v" => 1.2, "upkeep_l" => 1.9, "xp0" => 15,
+               "morale0" => 10, "terrain" => dict!{"Plaine" => 1.45}}),
+        ("highlanders", "ligne", &["GB"], "Highlanders (régiments écossais)", "Highlanders",
+         "Régiments des Hautes-Terres : charge furieuse, moral solide, marcheurs des collines ; un peu plus chers que la ligne.",
+         dict!{"speed" => 24, "power" => 1.15, "cost" => c(190, 40, 300), "days" => 14, "upkeep_l" => 1.15, "morale0" => 10, "cols" => true,
+               "terrain" => dict!{"Collines" => 1.15, "Montagne" => 1.25, "Haute montagne" => 1.1, "Lande" => 1.05}}),
+        ("hussards_mort", "cavalerie", &["PR"], "Hussards de la Mort (Totenkopfhusaren)", "Huss. Mort",
+         "Hussards au shako à tête de mort : les plus rapides des cavaliers, éclaireurs et poursuivants hardis, moins lourds à la charge.",
+         dict!{"speed" => 46, "power" => 1.3, "cost" => cv(240, 20, 200, 55), "morale0" => 15, "terrain" => dict!{"Forêt" => 0.7}}),
+        ("grenadiers_potsdam", "grenadiers", &["PR"], "Grands Grenadiers de Potsdam", "Potsdam",
+         "Les « géants » du Roi-Sergent : une muraille d’hommes de six pieds, la plus forte infanterie à l’arrêt ; lents et hors de prix. Dissous en 1740.",
+         dict!{"speed" => 20, "power" => 1.65, "cost" => c(340, 50, 200), "days" => 24, "upkeep_v" => 0.8, "upkeep_l" => 2.2, "xp0" => 35,
+               "morale0" => 15, "max" => 2}),
+        ("cosaques", "cavalerie", &["RU"], "Cosaques", "Cosaques",
+         "Cavaliers des steppes, levés sans haras : rapides et bon marché, ils harcèlent et poursuivent, mais ne tiennent pas une charge.",
+         dict!{"speed" => 50, "power" => 1.05, "cost" => cv(140, 15, 200, 40), "days" => 12, "upkeep_v" => 0.9, "upkeep_l" => 0.9, "morale0" => -5,
+               "irregulier" => true, "terrain" => dict!{"Plaine" => 1.25, "Lande" => 1.25, "Forêt" => 0.7, "Marais" => 0.6, "Collines" => 1.0, "Montagne" => 0.6}}),
+        ("grenzer", "legere", &["AU"], "Grenzer et pandours (Croates des confins)", "Grenzer",
+         "Soldats-paysans des confins militaires : nombreux, bon marché, redoutables en forêt et en montagne ; une discipline rude.",
+         dict!{"men" => 280, "power" => 1.0, "cost" => c(140, 30, 280), "days" => 12, "upkeep_v" => 0.55, "upkeep_l" => 0.95, "irregulier" => true,
+               "cols" => true, "terrain" => dict!{"Forêt" => 1.35, "Montagne" => 1.35, "Collines" => 1.2}}),
+        ("miquelets", "legere", &["ES"], "Miquelets catalans", "Miquelets",
+         "Fusiliers de montagne des sierras catalanes : levés sans école et pour peu, insaisissables en montagne, fragiles en plaine.",
+         dict!{"speed" => 28, "power" => 0.9, "cost" => c(110, 30, 240), "days" => 10, "upkeep_v" => 0.5, "upkeep_l" => 0.85, "irregulier" => true,
+               "cols" => true, "terrain" => dict!{"Plaine" => 0.8, "Collines" => 1.3, "Montagne" => 1.55, "Haute montagne" => 1.6}}),
+        ("mariniers", "ligne", &["NL"], "Mariniers (Korps Mariniers)", "Mariniers",
+         "Infanterie de marine des Provinces-Unies : elle débarque et franchit les fleuves sans rien perdre de sa force.",
+         dict!{"men" => 260, "power" => 1.05, "cost" => c(180, 40, 260), "days" => 14, "upkeep_l" => 1.1, "xp0" => 10, "amphibie" => true}),
+        ("janissaires", "ligne", &["OT"], "Janissaires (Yeniçeri)", "Janissaires",
+         "Le corps d’élite du Sultan : redoutable au corps à corps, fier de ses privilèges et cher à entretenir. Aboli en 1826.",
+         dict!{"power" => 1.2, "cost" => c(210, 45, 300), "days" => 14, "upkeep_v" => 0.7, "upkeep_l" => 1.4, "xp0" => 20, "morale0" => 10}),
+        ("sipahis", "cavalerie", &["OT"], "Sipahis (cavalerie des timars)", "Sipahis",
+         "Cavaliers feudataires du Sultan, levés sur leurs fiefs sans haras : nombreux et vifs, moins disciplinés que des dragons.",
+         dict!{"speed" => 44, "power" => 1.25, "cost" => cv(180, 20, 200, 50), "days" => 14, "upkeep_v" => 1.0, "upkeep_l" => 1.2, "irregulier" => true,
+               "terrain" => dict!{"Plaine" => 1.4, "Lande" => 1.25, "Dunes" => 0.9}}),
+        ("caroleens", "ligne", &["SE"], "Caroléens (infanterie de Charles XII)", "Caroléens",
+         "L’infanterie de Charles XII : la charge à l’arme blanche, un moral de fer. Disparue avec la Grande guerre du Nord (1721).",
+         dict!{"speed" => 23, "power" => 1.2, "cost" => c(180, 40, 300), "days" => 14, "upkeep_l" => 1.15, "morale0" => 15, "moral_k" => 0.85}),
+        ("chasseurs_finlandais", "legere", &["SE"], "Chasseurs finlandais (Savolax)", "Ch. finlandais",
+         "Tireurs et éclaireurs des forêts de Finlande, sans égaux dans les bois et les marais.",
+         dict!{"speed" => 27, "power" => 1.0, "cost" => c(160, 30, 240), "terrain" => dict!{"Forêt" => 1.45, "Marais" => 1.3, "Lande" => 1.2}}),
+        ("uhlans", "cavalerie", &["PL"], "Uhlans (lanciers polonais)", "Uhlans",
+         "Lanciers des plaines polonaises : la lance perce les carrés mal formés ; redoutables en terrain ouvert, perdus en forêt.",
+         dict!{"speed" => 42, "power" => 1.45, "cost" => cv(250, 25, 200, 60), "terrain" => dict!{"Plaine" => 1.5, "Forêt" => 0.5}}),
+        ("hussards_ailes", "cavalerie", &["PL"], "Hussards ailés (husaria)", "Husaria",
+         "La cavalerie lourde de la noblesse polonaise, aux ailes de plumes : une charge irrésistible, d’un autre âge et hors de prix. Dissoute en 1776.",
+         dict!{"speed" => 34, "power" => 1.7, "cost" => cv(380, 30, 200, 90), "days" => 26, "upkeep_v" => 1.4, "upkeep_l" => 2.4, "xp0" => 20,
+               "morale0" => 15, "max" => 2}),
+        // Amérique
+        ("rangers", "legere", &["AGB", "ATC"], "Rangers (compagnies de la frontière)", "Rangers",
+         "Coureurs de frontière à la manière des Indiens : raids, embuscades et reconnaissances dans les bois.",
+         dict!{"men" => 200, "speed" => 30, "power" => 1.05, "cost" => c(170, 30, 200), "terrain" => dict!{"Forêt" => 1.5, "Marais" => 1.3, "Collines" => 1.2}}),
+        ("minutemen", "ligne", &["ATC"], "Minutemen (milice des colonies)", "Minutemen",
+         "Miliciens prêts « en une minute » : levés vite et pour presque rien, solides derrière un mur, fragiles en rase campagne.",
+         dict!{"speed" => 24, "power" => 0.85, "cost" => c(90, 30, 300), "days" => 8, "upkeep_v" => 0.4, "upkeep_l" => 0.6, "morale0" => -5,
+               "irregulier" => true}),
+        ("coureurs_bois", "legere", &["AFR"], "Coureurs des bois (milice canadienne)", "Coureurs",
+         "Trappeurs et miliciens canadiens rompus à la guerre à l’indienne : insaisissables en forêt, ils valent peu hors des bois.",
+         dict!{"men" => 200, "speed" => 30, "power" => 1.0, "cost" => c(120, 30, 200), "irregulier" => true,
+               "terrain" => dict!{"Plaine" => 0.8, "Forêt" => 1.55, "Marais" => 1.35, "Lande" => 1.15}}),
+        ("dragons_cuir", "cavalerie", &["AES"], "Dragons de cuir (soldados de cuera)", "D. de cuir",
+         "Cavaliers des presidios aux vestes de cuir : endurants, à l’aise dans les déserts et les broussailles de la frontière.",
+         dict!{"speed" => 42, "power" => 1.2, "cost" => cv(200, 20, 200, 50), "upkeep_v" => 0.9, "upkeep_l" => 1.3,
+               "terrain" => dict!{"Lande" => 1.2, "Dunes" => 0.9, "Collines" => 1.0}}),
+        ("guerriers_bois", "legere", &["AIR", "AHU", "ACH"], "Guerriers des Bois (Iroquois, Hurons, Cherokees)", "Guerriers",
+         "Guerriers des nations des forêts de l’Est : embuscades et raids, presque rien à lever ; ils ne tiennent pas en rase campagne.",
+         dict!{"men" => 200, "speed" => 32, "power" => 1.0, "cost" => c(70, 20, 200), "days" => 8, "upkeep_v" => 0.4, "upkeep_l" => 0.5,
+               "morale0" => -5, "irregulier" => true, "terrain" => dict!{"Plaine" => 0.75, "Forêt" => 1.6, "Marais" => 1.35, "Collines" => 1.25}}),
+        ("cavaliers_plaines", "cavalerie", &["APL"], "Cavaliers des Plaines", "Cav. Plaines",
+         "Les nations cavalières des Grandes Plaines : les plus rapides des cavaliers, insaisissables en terrain ouvert, perdus en forêt.",
+         dict!{"speed" => 52, "power" => 1.1, "cost" => cv(90, 15, 200, 30), "days" => 10, "upkeep_v" => 0.6, "upkeep_l" => 0.5, "morale0" => -5,
+               "irregulier" => true, "terrain" => dict!{"Plaine" => 1.5, "Lande" => 1.3, "Forêt" => 0.6}}),
+        // Inde
+        ("cavalerie_marathe", "cavalerie", &["IMA"], "Cavalerie marathe (bargirs et silladars)", "Marathes",
+         "Cavalerie légère des Marathes, levée sans haras : razzias, harcèlement, convois coupés ; elle évite le choc.",
+         dict!{"speed" => 50, "power" => 1.15, "cost" => cv(150, 20, 200, 40), "days" => 12, "upkeep_v" => 0.9, "upkeep_l" => 1.0,
+               "irregulier" => true, "terrain" => dict!{"Plaine" => 1.35, "Collines" => 1.1, "Montagne" => 0.7}}),
+        ("sowars", "cavalerie", &["IMO"], "Cavalerie moghole (mansabdars)", "Moghols",
+         "Cavaliers cuirassés des nobles de l’Empire : une charge lourde et brillante, lente, chère à entretenir.",
+         dict!{"speed" => 36, "power" => 1.45, "cost" => cv(300, 25, 200, 70), "days" => 20, "upkeep_v" => 1.3, "upkeep_l" => 1.9, "morale0" => 5}),
+        ("fuseens", "legere", &["IMY"], "Fuséens de Mysore (lance-roquettes)", "Fuséens",
+         "Les compagnies de roquettes d’Haïdar Ali et de Tipû Sahib : des fusées à tube de fer qui sèment la panique dans les rangs.",
+         dict!{"men" => 200, "speed" => 24, "power" => 1.15, "cost" => c(190, 50, 200), "terrain" => dict!{"Plaine" => 1.15, "Forêt" => 0.8}}),
+        ("akalis", "ligne", &["IPU"], "Akalis (Nihangs)", "Akalis",
+         "Guerriers sikhs en bleu, fanatiques du corps à corps : un moral qui ne plie pas.",
+         dict!{"men" => 260, "speed" => 24, "power" => 1.2, "cost" => c(170, 35, 260), "days" => 14, "morale0" => 15, "moral_k" => 0.85}),
+        ("cavaliers_durrani", "cavalerie", &["IAF"], "Cavaliers durranis (afghans)", "Durranis",
+         "Cavaliers des montagnes afghanes, levés par les tribus : à l’aise dans les cols où la cavalerie d’ailleurs se perd.",
+         dict!{"speed" => 44, "power" => 1.3, "cost" => cv(200, 20, 200, 50), "irregulier" => true,
+               "terrain" => dict!{"Collines" => 1.05, "Montagne" => 0.75, "Haute montagne" => 0.5}}),
+        ("cipayes", "ligne", &["ICY", "IGO"], "Cipayes (troupes des compagnies)", "Cipayes",
+         "Soldats indiens à la solde européenne, drillés à l’européenne : nombreux et bon marché, un peu moins solides.",
+         dict!{"power" => 0.9, "cost" => c(90, 35, 300), "days" => 10, "upkeep_v" => 0.45, "upkeep_l" => 0.7}),
+    ]
+}
+/// (SPEC-UNITES) Les variantes de la famille `typ` que ce camp peut lever (les siennes d'abord, puis la Garde), sans
+/// regarder le lieu, l'époque ni le coût (Game::can_recruit).
+pub fn variantes(code: &str, typ: &str) -> Vec<Val> {
+    let mut v: Vec<(bool, Val)> = UNITS()
+        .items()
+        .into_iter()
+        .filter(|(k, u)| k != typ && u.at("base") == typ && (!u.getb("camps") || u.at("camps").has(code)))
+        .map(|(k, u)| (!u.getb("camps"), k))
+        .collect();
+    v.sort_by_key(|x| x.0); // (tri stable)
+    v.into_iter().map(|x| x.1).collect()
 }
 py_const!(MERCS, tup!["suisses", "irlandais", "royal_allemand", "legion"]);
 py_const!(UNIT_ORDER, {
     let l = list!["ligne", "legere", "grenadiers", "chasseurs", "cavalerie", "artillerie", "mitrailleuses", "sapeurs", "garde"];
     l.extend(&MERCS());   // *MERCS
+    l.extend(&NATIONALES().iter().map(|n| Val::from(n.0)).collect::<Val>());   // (SPEC-UNITES) la Garde, les régiments nationaux
     l
 });
 // (SPEC-EMPIRE, module 4) bâtiment exigé pour lever un type d'unité : (chaîne de cities::CHAINS, niveau) ; la ligne,
 // la Garde nationale (la milice) et les régiments étrangers n'en demandent aucun
-py_const!(UNIT_REQ, dict!{
-    "cavalerie" => tup!["haras", 1], "artillerie" => tup!["fonderie", 1], "mitrailleuses" => tup!["fonderie", 3],
-    "legere" => tup!["ecole_militaire", 1], "chasseurs" => tup!["ecole_militaire", 1], "grenadiers" => tup!["ecole_militaire", 1],
-    "sapeurs" => tup!["ecole_militaire", 1],
+py_const!(UNIT_REQ, {
+    let d = dict!{
+        "cavalerie" => tup!["haras", 1], "artillerie" => tup!["fonderie", 1], "mitrailleuses" => tup!["fonderie", 3],
+        "legere" => tup!["ecole_militaire", 1], "chasseurs" => tup!["ecole_militaire", 1], "grenadiers" => tup!["ecole_militaire", 1],
+        "sapeurs" => tup!["ecole_militaire", 1],
+        "garde_pied" => tup!["ecole_militaire", 2], "garde_cheval" => tup!["ecole_militaire", 2],   // (SPEC-UNITES) la Garde
+    };
+    // (SPEC-UNITES) une variante exige le bâtiment de sa famille, sauf une troupe irrégulière
+    for (k, u) in UNITS().items() {
+        let b = u.at("base");
+        if !d.has(&k) && !u.getb("irregulier") && d.has(&b) {
+            d.set(&k, d.at(&b));
+        }
+    }
+    d
 });
 py_const!(UNIT_CLS, dict!{"cavalerie" => "cavalerie", "artillerie" => "artillerie", "mitrailleuses" => "artillerie",
             "royal_allemand" => "cavalerie"});   // tout le reste est de l'infanterie
@@ -221,9 +382,13 @@ py_const!(UNITS, {
     let UNITS = UNITS_base();
     UNITS_update(&UNITS);
     for (_k, _u) in UNITS.items() {
-        _u.setdefault("ready", READY().get_or(&_k, "prête"));
-        _u.setdefault("cls", UNIT_CLS().get_or(&_k, "inf"));
-        _u.setdefault("light", LIGHT_UNITS().has(&_k));
+        // (SPEC-UNITES) la classe et la légèreté sont celles de la famille ; les noms courts des variantes sont tous au
+        // masculin pluriel (« Cosaques prêts »)
+        let b = _u.get("base").or(_k.clone());
+        _u.setdefault("base", &b);
+        _u.setdefault("ready", READY().get_or(&_k, if b == _k { "prête" } else { "prêts" }));
+        _u.setdefault("cls", UNIT_CLS().get_or(&b, "inf"));
+        _u.setdefault("light", LIGHT_UNITS().has(&b));
         _u.setdefault("garrison_only", false);
         _u.setdefault("req", Val::None);
         _u.setdefault("desc", "");
@@ -1082,9 +1247,15 @@ py_const!(TECH_YEAR, dict!{
     "syndicats" => 1884, "vapeur_fluviale" => 1818, "ciment" => 1817, "fresnel" => 1823, "betterave" => 1812, "dombasle" => 1820, "moissonneuses" => 1855,
     "bouillie" => 1885});
 // unités apparues en cours de route (la milice bourgeoise et les miquelets existent dès 1700 sous d'autres noms)
-py_const!(UNIT_YEAR, dict!{"legion" => 1831});
+py_const!(UNIT_YEAR, dict!{"legion" => 1831,
+    // (SPEC-UNITES) régiments nationaux : le Black Watch (1739), les hussards de la Mort (1741), les chasseurs de Savolax
+    // (1770), les fusées de Mysore (vers 1765)
+    "highlanders" => 1740, "hussards_mort" => 1741, "chasseurs_finlandais" => 1770, "fuseens" => 1765});
 // et disparues : les régiments étrangers du roi, licenciés en 1791-1792 ; les Suisses, revenus en 1815, renvoyés en 1830
-py_const!(UNIT_UNTIL, dict!{"suisses" => 1830, "irlandais" => 1791, "royal_allemand" => 1791});
+py_const!(UNIT_UNTIL, dict!{"suisses" => 1830, "irlandais" => 1791, "royal_allemand" => 1791,
+    // (SPEC-UNITES) les géants de Potsdam, dissous en 1740 ; les Caroléens, après 1721 ; la husaria, dissoute en 1776 ;
+    // les janissaires, abolis en 1826
+    "grenadiers_potsdam" => 1740, "caroleens" => 1721, "hussards_ailes" => 1776, "janissaires" => 1826});
 py_const!(UNIT_GAP, dict!{"suisses" => tup![1793, 1814]});
 
 
@@ -1549,9 +1720,23 @@ pub fn arme_de(typ: &str) -> &'static str {
         "cavalerie" | "royal_allemand" => "cav",
         "artillerie" | "mitrailleuses" => "art",
         "grenadiers" => "grenadiers",
-        _ => "inf",
+        "ligne" | "garde" | "sapeurs" | "milice" => "inf",
+        // (SPEC-UNITES) une variante (la Garde, un régiment national) : l'arme de sa famille
+        _ => {
+            let u = UNITS().get(typ);
+            let b = if u.is_some() { u.get("base") } else { Val::None };
+            if b.is_some() && b != typ { arme_de(b.s()) } else { "inf" }
+        }
     }
 }
+
+// (SPEC-UNITES) chevrons d'un régiment : un par seuil d'expérience atteint, de 0 à 5
+py_const!(CHEVRONS, tup![10, 25, 40, 60, 80]);
+pub fn chevrons(xp: f64) -> i64 {
+    CHEVRONS().iter().filter(|s| xp >= s.f()).count() as i64
+}
+/// Ce que chaque chevron ôte à la perte de moral sous les coups (l'expérience donne déjà la puissance : reg_power).
+pub const CHEVRON_MORAL: f64 = 0.05;
 /// Rang d'une arme dans les tableaux de puissance (engine.update_battles) : artillerie, infanterie, cavalerie,
 /// tirailleurs, grenadiers.
 pub const N_ARMES: usize = 5;
@@ -1951,7 +2136,7 @@ pub fn constantes() -> Vec<(&'static str, Val)> {
         ("WORKSHOP_RESERVE", WORKSHOP_RESERVE()), ("MARKET_BASE", MARKET_BASE()), ("NEUTRAL", Val::from(NEUTRAL)),
         ("NEUTRAL_COLOR", Val::from(NEUTRAL_COLOR)), ("REPL_ARMES", Val::from(REPL_ARMES)), ("REPL_ARMY", Val::from(REPL_ARMY)),
         ("REPL_MONTE", Val::from(REPL_MONTE)), ("UNITS", UNITS()), ("MERC_MAX", Val::from(MERC_MAX)), ("MERCS", MERCS()),
-        ("UNIT_ORDER", UNIT_ORDER()), ("UNIT_CLS", UNIT_CLS()), ("LIGHT_UNITS", LIGHT_UNITS()), ("READY", READY()),
+        ("UNIT_ORDER", UNIT_ORDER()), ("UNIT_CLS", UNIT_CLS()), ("LIGHT_UNITS", LIGHT_UNITS()), ("READY", READY()), ("CHEVRONS", CHEVRONS()), ("CHEVRON_MORAL", Val::from(CHEVRON_MORAL)),
         ("POP_NATURAL", Val::from(POP_NATURAL)), ("POP_PER_LEVEL", Val::from(POP_PER_LEVEL)), ("DEV_PROD", Val::from(DEV_PROD)),
         ("POP_RATE", Val::from(POP_RATE)), ("DEV_NAMES", DEV_NAMES()), ("DEPOT_KM", Val::from(DEPOT_KM)), ("DEPOT_FOOD", Val::from(DEPOT_FOOD)),
         ("PRISONER_FOOD", Val::from(PRISONER_FOOD)), ("PRISONER_RANSOM", Val::from(PRISONER_RANSOM)), ("GENERAL_RANCON", GENERAL_RANCON()),

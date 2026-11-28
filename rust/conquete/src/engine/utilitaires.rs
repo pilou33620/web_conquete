@@ -328,6 +328,11 @@ impl Game {
         }
         let typ_s = typ.s();
         let gn = self.geo.nodes.at(nid);
+        // (SPEC-UNITES) un régiment national ne se lève que par son camp
+        if u.getb("camps") && !u.at("camps").has(code) {
+            let noms: Vec<String> = u.at("camps").iter().map(|c| R::FACTIONS().get_or(&c, dict! {}).get("name").or(c).string()).collect();
+            return (false, format!("Réservé à : {}.", noms.join(", ")));
+        }
         if gn.at_is("type", "village") && typ_s != "garde" {
             return (false, "Un village ne lève que la Garde nationale.".to_string());
         }
@@ -359,6 +364,16 @@ impl Game {
         if u.getb("where") && !u.at("where").has(gn.at("dept")) {
             return (false, "Se lève seulement en Pays basque et en Béarn.".to_string());
         }
+        // (SPEC-UNITES) régiments nationaux : dans les terres d'origine du pays ; la Garde : à la capitale, en nombre compté
+        if u.getb("camps") && !u.at("camps").has(gn.at("dept")) {
+            return (false, "Se lève seulement dans les terres d'origine du pays.".to_string());
+        }
+        if u.getb("capitale") && Val::from(nid) != self.capital_of(code) {
+            return (false, (if self.theatre() { "Se lève seulement à la capitale." } else { "Se lève seulement au chef-lieu." }).to_string());
+        }
+        if u.getb("max") && self.compte_regs(code, |t| t == typ) >= u.ati("max") {
+            return (false, format!("Au plus {} de ce corps.", R::pl(u.at("max"), "régiment", None)));
+        }
         (true, String::new())
     }
 
@@ -366,11 +381,16 @@ impl Game {
     /// Python : `merc_count(self, code)`.
     // engine.py, lignes 341 à 344
     pub fn merc_count(&self, code: &str) -> i64 {
-        let a = self.all_regs(code).iter().filter(|r| R::MERCS().has(r.at("type"))).count() as i64;
+        self.compte_regs(code, |t| R::MERCS().has(t))
+    }
+
+    /// Régiments du camp dont le type plaît à `f` : armées, garnisons et files des places.
+    pub fn compte_regs(&self, code: &str, f: impl Fn(&Val) -> bool) -> i64 {
+        let a = self.all_regs(code).iter().filter(|r| f(&r.at("type"))).count() as i64;
         let mut b = 0i64;
         for n in self.nodes.iter() {
             if n.at_is("owner", &code) {
-                b += n.at("queue").iter().filter(|q| q.at_is("kind", "unit") && R::MERCS().has(q.at("what"))).count() as i64;
+                b += n.at("queue").iter().filter(|q| q.at_is("kind", "unit") && f(&q.at("what"))).count() as i64;
             }
         }
         a + b

@@ -217,7 +217,7 @@ fn unites_connues(g: &Game) -> Vec<String> {
     R::UNITS()
         .items()
         .into_iter()
-        .filter(|(k, u)| !R::hors_service(k.s(), y) && !u.atb("req") && !u.getb("where") && !R::MERCS().has(k) && !R::UNIT_REQ().has(k))
+        .filter(|(k, u)| !R::hors_service(k.s(), y) && !u.atb("req") && !u.getb("where") && !u.getb("camps") && !R::MERCS().has(k) && !R::UNIT_REQ().has(k))
         .map(|(k, _)| k.string())
         .collect()
 }
