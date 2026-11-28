@@ -2791,7 +2791,7 @@ export class MapView {
       ctx.fillStyle = 'rgba(20,24,16,.22)'; ctx.fillRect(1.5, 2, bw, bd);
       ctx.fillStyle = col; ctx.globalAlpha *= 0.28; ctx.fillRect(0, 0, bw, bd); ctx.globalAlpha /= 0.28;
       const light = unitLight(this.rules, r[1]) || a.fm === 'tirailleurs';
-      const kind = figureKind({ cls: uc, type: r[1], light, arm: r[6] ?? 1 });
+      const kind = figureKind({ cls: uc, type: this.rules.units[r[1]]?.base || r[1], light, arm: r[6] ?? 1 });
       const per = uc === 'artillerie' ? Math.max(1, Math.round(3 * frac)) : Math.max(2, Math.round((uc === 'cavalerie' ? bw / 11 : bw / 7) * (light ? 1 : 2) * frac));
       const rows = uc === 'artillerie' || uc === 'cavalerie' || light ? 1 : 2, cols = Math.ceil(per / rows), m = ctx.getTransform();
       for (let q = 0; q < per; q++) {

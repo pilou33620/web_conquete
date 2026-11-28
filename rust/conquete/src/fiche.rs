@@ -228,8 +228,19 @@ pub fn _v(f: impl Fn(f64) -> f64, xp: f64, kg: f64, nd: &Val) -> Val {
 /// mun → entier ; jus → entier.
 pub fn stats(typ: &str, arm: &Val, xp: f64, trait_: &Val, defender: bool, swift: f64, mods: &Val) -> Val {
     let types = TYPE();
-    let t = types.get(typ).or_else(|| types.at("ligne"));
-    let (melee, fire, speed, steady) = (t.atf("melee"), t.atf("fire"), t.atf("speed"), t.atf("steady"));
+    let units = R::UNITS();
+    let u = units.get_or(typ, dict! {});
+    let base = u.get("base").or(typ).string();
+    let t = types.get(typ).or_else(|| types.get(&base)).or_else(|| types.at("ligne"));
+    let (mut melee, mut fire, mut speed, mut steady) = (t.atf("melee"), t.atf("fire"), t.atf("speed"), t.atf("steady"));
+    if base != typ && units.has(&base) {
+        // (SPEC-UNITES) une variante : le caractère de sa famille, à la mesure de sa puissance, de sa vitesse et de son moral
+        let b = units.at(&base);
+        let kp = u.atf("power") / b.atf("power");
+        (melee, fire) = (melee * kp, fire * kp);
+        speed *= u.atf("speed") / b.atf("speed");
+        steady *= 1.0 + (u.get_or("morale0", 0).f() - b.get_or("morale0", 0).f()) / 100.0;
+    }
     let cls = cls_of(typ);
     let arm = arm.or(0).i();
     let md = mods.or(Val::dict());

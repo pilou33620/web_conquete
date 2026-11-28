@@ -427,6 +427,7 @@ pub fn rules_payload_carte(geo: i64) -> Val {
         // (SPEC-EMPIRE, module 4) le bâtiment qu'exige chaque type d'unité, {type: [chaîne, niveau]} : la page ouvre
         // l'emplacement à bâtir depuis la carte d'une unité refusée
         "unit_req" => R::UNIT_REQ(),
+        "chevrons" => R::CHEVRONS(), "chevron_moral" => R::CHEVRON_MORAL, // (SPEC-UNITES) seuils d'expérience des chevrons
         // la bataille par stratégie (SPEC-BATAILLE.md) ; « formations » ne sert plus qu'à nommer la formation d'une armée,
         // « plans » n'a plus cours
         "armes" => R::ARMES(), "arme_de" => Val::dict_from(R::UNITS().keys().into_iter().map(|u| { let a = R::arme_de(u.s()); (u, Val::from(a)) }).collect()),
@@ -756,6 +757,10 @@ pub fn player_state(g: &mut Game, since: i64) -> Val {
                 }
                 let (ru, rw) = (list![], dict! {});
                 for u in R::UNIT_ORDER().iter() {
+                    let ud = R::UNITS().at(&u);
+                    if ud.getb("camps") && !ud.at("camps").has(&p) {
+                        continue; // (SPEC-UNITES) les régiments nationaux des autres camps ne se montrent pas
+                    }
                     let (ok, why) = g.can_recruit(&p, nid, &u);
                     if ok {
                         ru.push(&u);

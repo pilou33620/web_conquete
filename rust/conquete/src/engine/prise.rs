@@ -582,7 +582,7 @@ impl Game {
                 if tn == "Montagne" || tn == "Haute montagne" || tn == "Collines" {
                     let regs = a.at("regs").vec();
                     let men = py::sum_v(regs.iter().map(|r| r.at("n"))).or(1.0).f();
-                    let share = somme(regs.iter().filter(|r| r.at_is("type", "chasseurs")).map(|r| r.at("n"))) / men;
+                    let share = somme(regs.iter().filter(|r| R::UNITS().get_or(&r.at("type"), dict! {}).getb("cols")).map(|r| r.at("n"))) / men;
                     base *= 1.0 - 0.7 * share; // les montagnards connaissent les cols
                 }
                 if season == "été" && tn == "Marais" {

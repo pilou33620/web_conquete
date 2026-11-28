@@ -290,6 +290,11 @@ fn campagne_de_24_mois_deux_fois_la_meme() {
     let (da, db) = (V::to_dict(&mut a), V::to_dict(&mut b));
     assert_eq!(json::empreinte_ordre(&da), json::empreinte_ordre(&db), "la même graine ne donne pas la même partie");
     assert!(a.factions.values().iter().filter(|f| f.atb("alive")).count() >= 24, "des pays ont disparu en deux ans");
+    // (SPEC-UNITES) les IA lèvent leurs régiments nationaux
+    let nationaux: Vec<String> = a.factions.keys().iter().flat_map(|c| a.all_regs(c.s()).iter().map(|r| r.ats("type")).collect::<Vec<_>>())
+        .filter(|t| R::UNITS().at(t.as_str()).getb("camps")).collect();
+    eprintln!("régiments nationaux après deux ans : {nationaux:?}");
+    assert!(nationaux.len() >= 3, "les IA ne lèvent pas leurs régiments nationaux : {nationaux:?}");
     for (c, f) in a.factions.items() {
         for (r, v) in f.at("res").items() {
             assert!(v.f().is_finite() && v.f() > -1e6 && v.f() < 1e8, "{c} : {r} = {v}");

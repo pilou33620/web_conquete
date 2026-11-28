@@ -5,6 +5,7 @@ import { Tuto } from './tuto.js';
 import { UnitArt } from './battle/unites.js';
 import { profil } from './battle/qualite.js';
 import { figureKind, drawPortrait } from './portraits.js';
+import { chevrons, chevronsSvg, ficheHtml } from './unites-fiche.js';
 import { valeursTable } from './valeurs.js';
 import { Decouvertes } from './decouvertes.js';
 import { arbreHtml } from './arbre.js';
@@ -111,9 +112,18 @@ export class UI {
     document.documentElement.style.setProperty('--rail-n', rail.length);   // (le zoom se pose sous le rail, style.css)
     this.$('rail').innerHTML = rail.map(([k, l]) => `<button data-act="modal" data-v="${k}" aria-label="${l}">${ICON[k] || ICON.bicorne}<span class="lbl">${l}</span><span class="badge" id="badge-${k}" hidden></span></button>`).join('');
     this.$('tb-res').innerHTML = RES_ORDER.map(r => `<div class="res" data-res="${r}">${ICON[r]}<span class="v" id="res-${r}">0</span><span class="d" id="inc-${r}"></span></div>`).join('');
+    // (SPEC-UNITES) une variante prend l'icône de sa famille
+    for (const [k, u] of Object.entries(this.rules.units || {})) ICON[k] ??= ICON[u.base];
     document.body.addEventListener('click', e => {
+      if (this.ficheEpingle && !e.target.closest('#ufiche, [data-act="ufiche"]')) this.cacherFiche();
       const b = e.target.closest('[data-act]');
       if (b && !b.disabled) { e.preventDefault(); this.action(b.dataset.act, b.dataset, b); }
+    });
+    // (SPEC-UNITES) fiche d'une unité au survol de sa carte (souris) ; au toucher, le coin « i » (action ufiche)
+    document.body.addEventListener('pointerover', e => {
+      if (e.pointerType !== 'mouse' || e.target.closest?.('#ufiche')) return;
+      const el = e.target.closest?.('[data-fiche]');
+      if (el) { if (el !== this.ficheEl) this.montrerFiche(el); } else if (!this.ficheEpingle) this.cacherFiche();
     });
     document.body.addEventListener('change', e => {
       const t = e.target;
@@ -815,6 +825,11 @@ export class UI {
       case 'speed': this.setSpeed(+d.v); break;
       case 'turn': this.turnCmd(d.v); break;
       case 'turn-why': this.turnWhy(); break;
+      case 'ufiche': {   // (SPEC-UNITES) le coin « i » d'une carte : la fiche, épinglée jusqu'au prochain appui ailleurs
+        const f = el.closest('[data-fiche]') || el;
+        if (this.ficheEl === f && this.ficheEpingle) this.cacherFiche(); else this.montrerFiche(f, true);
+        break;
+      }
       case 'regcard': {
         // (comme la case à cocher de la liste : le régiment est pris ou laissé pour « Scinder la sélection »)
         if (this.checked.has(d.reg)) this.checked.delete(d.reg); else this.checked.add(d.reg);
@@ -1158,22 +1173,55 @@ export class UI {
     return rows.length ? `<details class="vl-d" ${this.vlOpen ? 'open' : ''}><summary>${esc(titre)}</summary><div class="vl-w">${valeursTable(rows)}</div></details>` : '';
   }
 
-  // lignes du tableau des valeurs : nom court et chevrons de campagne (10, 30, 60 d'expérience)
+  // (SPEC-UNITES) chevrons d'un régiment selon son expérience (rules.chevrons)
+  chev(xp) { return chevrons(xp, this.rules.chevrons); }
+
+  // lignes du tableau des valeurs : nom court et chevrons
   valeursRegs(regs) {
-    return regs.filter(r => r[10]).map(r => [(this.rules.units[r[1]]?.short || r[1]) + (r[4] >= 10 ? ' ' + '★'.repeat(r[4] >= 60 ? 3 : r[4] >= 30 ? 2 : 1) : ''), r[10]]);
+    return regs.filter(r => r[10]).map(r => [(this.rules.units[r[1]]?.short || r[1]) + (this.chev(r[4]) ? ' ' + '˄'.repeat(this.chev(r[4])) : ''), r[10]]);
   }
 
-  // régiments en cartes portrait, à la manière d'Ultimate General (portraits.js) : figure de l'arme à l'uniforme de
-  // l'époque, effectif, expérience, effectif et moral en barres ; un appui coche ou décoche le régiment (scinder…)
+  // (SPEC-UNITES) le coin « i » d'une carte : la fiche au toucher (au survol, la souris suffit)
+  coinFiche() { return '<span class="cu-i" data-act="ufiche" role="button" tabindex="0" aria-label="Fiche de l’unité">i</span>'; }
+
+  // régiments en cartes d'unité, à la manière d'Empire (portraits.js) : figure de la famille à l'uniforme de l'époque,
+  // nom, effectif, chevrons, effectif et moral en barres ; un appui coche ou décoche le régiment (scinder…) ; la fiche
+  // au survol ou au coin « i »
   cardsHtml(regs, owner, check) {
     return `<div class="cards" role="group" aria-label="Régiments">${regs.map(r => {
       const u = this.rules.units[r[1]] || {}, frac = Math.max(0, Math.min(1, r[2] / Math.max(1, r[3])));
-      const stars = r[4] >= 60 ? 3 : r[4] >= 30 ? 2 : r[4] >= 10 ? 1 : 0, can = check && !u.garrison_only;
-      return `<button class="cu ${can && this.checked.has(r[0]) ? 'on' : ''}" ${can ? `data-act="regcard" data-reg="${r[0]}"` : 'tabindex="-1"'} title="${esc(u.name || r[1])}">
+      const ch = this.chev(r[4]), can = check && !u.garrison_only;
+      return `<div class="ucw" data-fiche="${esc(r[1])}" data-freg="${Math.round(r[2])},${r[3]},${Math.round(r[4])},${Math.round(r[5])}"><button class="cu ${can && this.checked.has(r[0]) ? 'on' : ''}${u.camps ? ' nat' : u.capitale ? ' elite' : ''}" ${can ? `data-act="regcard" data-reg="${r[0]}"` : 'tabindex="-1"'} aria-label="${esc(u.name || r[1])}">
         <canvas data-fig="${esc(r[1])}|${r[6] ?? 1}|${esc(owner)}" width="100" height="160"></canvas>
-        <span class="cu-n">${esc(u.short || r[1])}</span><span class="cu-m">${fmt(r[2])}</span>${stars ? `<span class="cu-x">${'★'.repeat(stars)}</span>` : ''}
-        <span class="cu-b"><i style="width:${Math.round(frac * 100)}%"></i><i class="mor" style="width:${Math.max(0, Math.min(100, r[5]))}%"></i></span></button>`;
+        <span class="cu-n">${esc(u.short || r[1])}</span><span class="cu-m">${fmt(r[2])}<small>/${fmt(r[3])}</small></span>${ch ? `<span class="cu-x">${chevronsSvg(ch)}</span>` : ''}
+        <span class="cu-b"><i style="width:${Math.round(frac * 100)}%"></i><i class="mor" style="width:${Math.max(0, Math.min(100, r[5]))}%"></i></span></button>${this.coinFiche()}</div>`;
     }).join('')}</div>`;
+  }
+
+  // (SPEC-UNITES) la fiche flottante d'une unité, près de sa carte (el : l'élément qui porte data-fiche)
+  montrerFiche(el, epingle = false) {
+    const t = el.dataset.fiche, me = this.st?.me;
+    if (!this.rules.units[t]) return;
+    const reg = el.dataset.freg ? [null, t, ...el.dataset.freg.split(',').map(Number)] : null;
+    let f = document.getElementById('ufiche');
+    if (!f) { f = document.createElement('div'); f.id = 'ufiche'; f.setAttribute('role', 'tooltip'); document.body.appendChild(f); }
+    f.innerHTML = ficheHtml(this.rules, t, { reg, cost: me?.unit_costs?.[t], days: !reg && me?.unit_days?.[t] != null ? partTour(me.unit_days[t]) : null,
+      costHtml: c => this.costHtml(c), per: v => this.per(v), perU: this.perU, camps: this.rules.factions });
+    f.hidden = false;
+    this.ficheEl = el; this.ficheEpingle = epingle;
+    const r = el.getBoundingClientRect(), W = innerWidth, H = innerHeight, w = f.offsetWidth, h = f.offsetHeight;
+    if (W > 700 && r.right + 8 + w <= W - 8) {   // (grand écran : à côté du panneau, sans cacher les cartes)
+      f.style.left = `${r.right + 8}px`;
+      f.style.top = `${Math.max(8, Math.min(H - h - 8, r.top))}px`;
+    } else {
+      f.style.left = `${Math.max(8, Math.min(W - w - 8, r.left))}px`;
+      f.style.top = `${r.bottom + 6 + h < H ? r.bottom + 6 : Math.max(8, r.top - h - 6)}px`;
+    }
+  }
+  cacherFiche() {
+    const f = document.getElementById('ufiche');
+    if (f) f.hidden = true;
+    this.ficheEl = null; this.ficheEpingle = false;
   }
   // dessine les portraits des cartes d'un panneau
   drawCards(root) {
@@ -1184,7 +1232,7 @@ export class UI {
     if (art.year !== year) { art.year = year; art.sprites.clear(); }
     for (const cv of cvs) {
       const [type, arm, owner] = cv.dataset.fig.split('|'), u = this.rules.units[type] || {}, cls = unitCls(this.rules, type);
-      drawPortrait(cv, art, figureKind({ cls, type, light: !!u.light, arm: +arm }), this.map.colors[owner] || '#888', cls, u.name || '');
+      drawPortrait(cv, art, figureKind({ cls, type: u.base || type, light: !!u.light, arm: +arm }), this.map.colors[owner] || '#888', cls, u.name || '');
     }
   }
 
@@ -1199,7 +1247,7 @@ export class UI {
       (lag === 1 ? '. À moderniser (armes ou manœuvres) dans une de vos places' : lag === 2 ? '. À l’exercice dans la place' : '');
     const armTxt = arms || man.length ? `<span class="small" style="font-weight:400;color:${lag === 1 ? '#ff9a85' : 'var(--muted, #9a9483)'}" title="${esc(tip)}"> · ${arms ? esc(arms[1]) : ''}${man.length ? `${arms ? ', ' : ''}${man.length} manœuvre${man.length > 1 ? 's' : ''}` : ''}${lag === 1 ? ' (à moderniser)' : lag === 2 ? ' (à l’exercice)' : ''}</span>` : '';
     const frac = r[2] / r[3];
-    const stars = r[4] >= 60 ? '★★★' : r[4] >= 30 ? '★★' : r[4] >= 10 ? '★' : '';
+    const ch = this.chev(r[4]), stars = ch ? chevronsSvg(ch, `${ch} chevron${ch > 1 ? 's' : ''} (expérience ${Math.round(r[4])})`) : '';
     const fixed = check && u.garrison_only;
     const ck = fixed ? '<input type="checkbox" disabled aria-label="Ne quitte pas sa ville">'
       : check ? `<input type="checkbox" data-reg="${r[0]}" ${this.checked.has(r[0]) ? 'checked' : ''} aria-label="Sélectionner">` : '<span></span>';
@@ -1272,7 +1320,7 @@ export class UI {
       const here = st.armies.filter(a => a.o === me && a.n === id && a.st === 'idle');
       if (ns.g && ns.g.length) {
         const mobile = ns.g.some(r => !this.rules.units[r[1]]?.garrison_only), garde = ns.g.length > 1 && !ns.g.every(r => !this.rules.units[r[1]]?.garrison_only);
-        h += `<div class="section-t" id="p-garnison">Garnison</div><div class="reg-list">${ns.g.map(r => this.regRow(r, me, true)).join('')}</div>` + this.valeursDetails(this.valeursRegs(ns.g), 'Valeurs des régiments (en bataille)') + (mobile
+        h += `<div class="section-t" id="p-garnison">Garnison</div>${this.cardsHtml(ns.g, me, true)}<div class="reg-list">${ns.g.map(r => this.regRow(r, me, true)).join('')}</div>` + this.valeursDetails(this.valeursRegs(ns.g), 'Valeurs des régiments (en bataille)') + (mobile
           ? `<div class="btns"><button class="btn primary" data-act="form">Sortir de la garnison (former une armée)</button>
           ${here.map(a => `<button class="btn" data-act="form" data-into="${a.id}">Renforcer ${esc(a.name)}</button>`).join('')}${ns.sg ? '' : this.modernBtn(ns.gmz, id)}</div>
           <div class="muted small" style="margin-top:4px">Cochez des régiments, sinon toute la garnison part${garde ? ` (sauf ${/^[aeiouéh]/i.test(this.rules.units.garde.name) ? 'l’' : 'la '}${esc(this.rules.units.garde.name.toLowerCase())})` : ''}.</div>`
@@ -1288,19 +1336,23 @@ export class UI {
       // (SPEC-EMPIRE, module 4) armes refusées faute de bâtiment (rules.unit_req) : grisées, avec la raison du moteur et
       // de quoi ouvrir l'emplacement à bâtir quand la chaîne a sa place ici
       const UR = this.rules.unit_req || {};
-      const faute = ru.length ? this.rules.unit_order.filter(u => U[u] && UR[u] && rw[u] && !(U[u].req && !st.me.techs.includes(U[u].req))
-        && (ns.slots?.[UR[u][0]] || 0) < UR[u][1]) : [];
+      // (SPEC-UNITES) et la Garde ou un régiment national refusé ici (plafond atteint, terres d'origine), sauf pour le lieu
+      // (la Garde ne se lève qu'à la capitale) ou l'époque
+      const faute = ru.length ? this.rules.unit_order.filter(u => U[u] && rw[u] && !(U[u].req && !st.me.techs.includes(U[u].req))
+        && !/service|existe/.test(rw[u]) && (!U[u].capitale || gn.type === 'capitale') && ((UR[u] && (ns.slots?.[UR[u][0]] || 0) < UR[u][1]) || ((U[u].camps || U[u].max) && !/capitale|chef-lieu/.test(rw[u])))) : [];
+      // la marque d'une carte : régiment national ou Garde
+      const marque = u => U[u].camps ? '<span class="uk nat">national</span>' : U[u].capitale ? '<span class="uk elite">Garde</span>' : '';
       if (ru.length) {
         h += `<div class="section-t">Lever un régiment</div><div class="units-grid">${ru.filter(u => U[u]).map(u => {
           const c = st.me.unit_costs[u] || {};
-          return `<button class="btn unit-card" data-act="recruit" data-v="${u}" ${this.canPay(c) && !ns.sg && !qFull ? '' : 'disabled'} title="${qFull ? fullT : esc(U[u].name + (U[u].desc ? ' : ' + U[u].desc : ''))}">
-            ${ICON[u] || ICON.ligne}<span class="un">${U[u].short} <span class="muted" style="font-weight:400">(${U[u].men})</span></span>
-            <span class="uc">${this.costHtml(c)}, ${st.me.unit_days[u] != null ? partTour(st.me.unit_days[u]) : '?'}</span></button>`;
+          return `<div class="ucw" data-fiche="${u}"><button class="btn unit-card" data-act="recruit" data-v="${u}" ${this.canPay(c) && !ns.sg && !qFull ? '' : 'disabled'} ${qFull ? `title="${fullT}"` : ''} aria-label="Lever : ${esc(U[u].name)}">
+            ${ICON[u] || ICON.ligne}<span class="un">${U[u].short} <span class="muted" style="font-weight:400">(${U[u].men})</span>${marque(u)}${chevronsSvg(this.chev(U[u].xp0 || 0))}</span>
+            <span class="uc">${this.costHtml(c)}, ${st.me.unit_days[u] != null ? partTour(st.me.unit_days[u]) : '?'}</span></button>${this.coinFiche()}</div>`;
         }).join('')}${faute.map(u => {
-          const [k, lvl] = UR[u], ici = ns.chains?.some(c => c.id === k), deja = ns.slots?.[k];
+          const [k, lvl] = UR[u] || [], ici = k && (ns.slots?.[k] || 0) < lvl && ns.chains?.some(c => c.id === k), deja = ns.slots?.[k];
           const verbe = deja == null ? 'Bâtir' : deja === 0 ? 'Voir le chantier' : 'Améliorer';
-          return `<div class="btn unit-card manque" title="${esc(U[u].name + (U[u].desc ? ' : ' + U[u].desc : ''))}">${ICON[u] || ICON.ligne}<span class="un">${U[u].short} <span class="muted" style="font-weight:400">(${U[u].men})</span></span>
-            <span class="uc why">${esc(rw[u])}.</span>${ici ? `<button class="linkish small" data-act="slot-open" data-v="${k}" title="${esc(this.slotName(gn, k, lvl))}">${verbe}…</button>` : ''}</div>`;
+          return `<div class="ucw" data-fiche="${u}"><div class="btn unit-card manque">${ICON[u] || ICON.ligne}<span class="un">${U[u].short} <span class="muted" style="font-weight:400">(${U[u].men})</span>${marque(u)}</span>
+            <span class="uc why">${esc(rw[u])}.</span>${ici ? `<button class="linkish small" data-act="slot-open" data-v="${k}" title="${esc(this.slotName(gn, k, lvl))}">${verbe}…</button>` : ''}</div>${this.coinFiche()}</div>`;
         }).join('')}</div>` + this.valeursDetails(ru.filter(u => U[u] && ns.rs?.[u]).map(u => [U[u].short, ns.rs[u]]), 'Valeurs des troupes à lever (en bataille)');
         // armes encore à découvrir (technologie manquante) : une ligne discrète
         const later = this.rules.unit_order.filter(u => !ru.includes(u) && U[u]?.req && !st.me.techs.includes(U[u].req) && rw[u]);
@@ -2014,6 +2066,7 @@ export class UI {
           <li><b>Événements</b> : aux grandes dates (Grand Hiver, Révolution, Blocus continental, phylloxéra…) et au gré des imprévus, une fenêtre vous demande un choix ; chaque option affiche ses effets. Vos choix nourrissent l’« histoire » de votre prestige. Sans réponse avant la fin du tour suivant, l’option la plus prudente s’applique.</li>
           <li><b>Armement par époque</b> : des piquiers et mousquets de 1700 au Chassepot et au Lebel, des canons de bronze au canon de 75. Chaque régiment garde les armes et les manœuvres (feu de rang, ordre mixte, cuirassiers…) reçues à sa levée, affichées à côté de son nom : après une découverte, modernisez les régiments en retard dans une de vos places (bouton « Moderniser » : armes, fer pour l’artillerie, et livres pour les manœuvres ; un tiers de tour d’exercice, que l’armée perd si elle part avant). Les noms des troupes changent avec l’époque : milice bourgeoise puis Garde nationale, miquelets puis chasseurs basques…</li>
           <li><b>Armée et intendance</b> : grenadiers (infanterie d’élite), chasseurs basques (montagnards, levés au Pays basque), sapeurs (sièges, rivières) et Garde nationale (milice levée partout, qui ne quitte pas sa ville). Un magasin aux vivres ravitaille les armées alentour ; sans solde ni vivres, le moral chute et les soldats désertent. Vos prisonniers s’échangent, se rachètent ou s’enrôlent (Diplomatie). Le carré réflexe forme d’office le carré face aux charges quand vous commandez vous-même.</li>
+          <li><b>Garde, régiments nationaux et chevrons</b> : la Garde (à pied et à cheval) se lève à la capitale avec une école militaire royale, deux régiments à pied et un à cheval au plus ; chaque grand pays a ses régiments propres (Highlanders, cosaques, Grenzer, janissaires, uhlans, coureurs des bois, cipayes…), levés dans ses terres. L’expérience donne jusqu’à cinq chevrons : chacun ôte 5 % de ce que les pertes enlèvent au moral. Survolez une carte d’unité, ou touchez son « i », pour sa fiche.</li>
           <li><b>Fleuves</b> : par les routes, vos armées embarquent sur les gabares de la Garonne, de la Dordogne, du Lot, de l’Isle, de la Baïse, de la Midouze et de l’Adour, ou longent la côte (les tempêtes bloquent les navires). Les canons ennemis sur la berge tirent sur les gabares ; tenir une place en aval coupe le commerce de l’amont (blocus).</li>
           <li><b>Frontières</b> : les terres d’un ${this.st?.word || 'département'} en paix vous sont fermées, sauf droit de passage (fenêtre Diplomatie) ou alliance. Vos armées les contournent ; sans détour possible, vous pouvez passer en force, ce qui revient à lui déclarer la guerre. Les gabares passent devant ses quais sans y débarquer. Une armée surprise sur des terres fermées (droit retiré, paix signée…) a jusqu’à la fin du tour pour en sortir.</li>
           <li><b>Agents</b> : formez espions, gentilshommes, prêtres et diplomates dans vos places (selon leurs bâtiments), menez-les sur la carte, puis choisissez une mission dans leur fenêtre (la chance de réussite est montrée avant l’ordre) : espionner ou saboter une place ennemie, duel, poste à l’université, apaiser une place, ambassade. Le brouillard de guerre (bouton œil) montre ce que vous voyez réellement.</li>

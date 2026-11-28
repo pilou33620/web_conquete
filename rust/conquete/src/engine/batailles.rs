@@ -93,7 +93,7 @@ impl Game {
         }
         for a in self.armies.values() {
             if side.has(&a.at("owner")) {
-                let cav = if a.at("regs").iter().any(|rg| rg.at_is("type", "cavalerie")) { 8.0 } else { 0.0 };
+                let cav = if a.at("regs").iter().any(|rg| R::arme_de(rg.at("type").s()) == "cav") { 8.0 } else { 0.0 };
                 let r = 15.0 + av + cav;
                 let (x, y) = (a.atf("x"), a.atf("y"));
                 srcs.push(tup![a.at("x"), a.at("y"), r * self.wx(x, y).atf("vision")]);
@@ -600,7 +600,7 @@ impl Game {
         let foe = self.side_units(bt, 1 - si);
         let regs: Vec<Val> = foe.iter().map(|u| u.at(1)).collect();
         let tot = somme_ou_1(regs.iter().map(|r| r.at("n")));
-        let cav = somme(regs.iter().filter(|r| r.at_is("type", "cavalerie")).map(|r| r.at("n"))) / tot;
+        let cav = somme(regs.iter().filter(|r| R::arme_de(r.at("type").s()) == "cav").map(|r| r.at("n"))) / tot;
         let art = somme(regs.iter().filter(|r| r.at_is("type", "artillerie")).map(|r| r.at("n"))) / tot;
         (foe, cav, art)
     }
@@ -811,10 +811,12 @@ impl Game {
                     if si == 1 {
                         rp *= bt.atf("defbonus") * (if a.at_is("stance", "retranche") { 1.2 } else { 1.0 });
                     } else {
-                        if bt.atf("river") >= 2.0 {
+                        // (SPEC-UNITES) les mariniers débarquent et passent les fleuves sans rien perdre
+                        let amphibie = R::UNITS().get_or(&r.at("type"), dict! {}).getb("amphibie");
+                        if bt.atf("river") >= 2.0 && !amphibie {
                             rp *= 0.85;
                         }
-                        if bt.getb("landing") && age < 0.5 {
+                        if bt.getb("landing") && age < 0.5 && !amphibie {
                             rp *= 0.8;
                         }
                         if bt.atb("ambush") && age < 0.35 {
@@ -854,7 +856,7 @@ impl Game {
                             let ([ek, ep, em], vus) = self.effets_tech(&o, &r, si, &sit, Some(phase), Some(&ids[su]));
                             joue |= vus;
                             P[su][ci] += self.reg_power(&o, &r, &terrain, wxf, false, &Val::None) * fb * phw[ci] * stm[su][ci] * ck[su] * ek
-                                * (if r.at_is("type", "grenadiers") { gren[su] } else { 1.0 })
+                                * (if R::arme_de(r.at("type").s()) == "grenadiers" { gren[su] } else { 1.0 })
                                 * (if r.at_is("type", "garde") { R::GARDE_HOME } else { 1.0 });
                             men[su] += r.atf("n");
                             targets[su].push(tup![r.at("n"), r.at("type"), "ligne", protected, &r, Val::None, wall * pertes[su] * ep, em]);
@@ -1079,9 +1081,15 @@ impl Game {
                         k *= 0.85;
                     }
                 }
-                if typ == "grenadiers" {
-                    k *= R::GREN_MORAL; // (l'élite plie en dernier)
+                if R::arme_de(typ.s()) == "grenadiers" {
+                    k *= R::GREN_MORAL; // (l'élite plie en dernier ; la Garde à pied aussi)
                 }
+                // (SPEC-UNITES) le sang-froid d'un corps (moral_k) et des vétérans (chevrons)
+                let u = R::UNITS().get(&typ);
+                if u.is_some() {
+                    k *= u.get_or("moral_k", 1.0).f();
+                }
+                k *= 1.0 - R::CHEVRON_MORAL * R::chevrons(obj.get_or("xp", 0.0).f()) as f64;
                 k *= if t.len() > 7 { t.atf(7) } else { 1.0 }; // (ce que ses découvertes y changent : rules.TECH_BATAILLE)
                 obj.set("morale", py_max(0.0, &obj.at("morale") - frac_side * k));
             }

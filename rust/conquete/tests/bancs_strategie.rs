@@ -1054,7 +1054,8 @@ fn les_grenadiers_infanterie_d_elite_de_choc() {
     bt.set("t0", g.t - 0.5);
     un_pas(&mut g, &bt, "frontal", "contre");
     let moral = |typ: &str| a.at("regs").iter().find(|r| r.at("type") == typ).unwrap().atf("morale");
-    proche((80.0 - moral("grenadiers")) / (80.0 - moral("ligne")), R::GREN_MORAL, "moral des grenadiers");
+    // (SPEC-UNITES : et leurs deux chevrons, xp 30 à la levée)
+    proche((80.0 - moral("grenadiers")) / (80.0 - moral("ligne")), R::GREN_MORAL * (1.0 - 2.0 * R::CHEVRON_MORAL), "moral des grenadiers");
     // les vues, l'aperçu et une ancienne sauvegarde : la clé « grenadiers », 0 par défaut
     let st = V::player_state(&mut g, 0);
     assert!((150..=200).contains(&st.at("battles").at(0).at("sides").at(0).at("armes").ati("grenadiers")));
