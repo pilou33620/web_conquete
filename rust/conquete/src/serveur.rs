@@ -272,6 +272,9 @@ impl App {
         if c == "politique" {
             return Ok(crate::engine::politique::commande(g, p, body)); // impôts par classe, ministres, révolution (SPEC-POLITIQUE, module 5)
         }
+        if c == "objectifs" {
+            return Ok(crate::engine::objectifs::commande(g, body)); // continuer après une victoire (SPEC-OBJECTIFS.md)
+        }
         if c == "agent" {
             return Ok(crate::engine::agents::commande(g, p, body)); // les agents (SPEC-POLITIQUE, module 4)
         }
@@ -714,7 +717,9 @@ impl App {
                 return inconnu();
             }
             let seed = if body.getb("seed") { _int(&body.at("seed")).map(Val::from).unwrap_or(Val::None) } else { Val::None };
-            self.game = Some(Box::new(Game::new(geo.clone(), dept.s(), &body.get_or("difficulty", "normal"), &seed, &body.get_or("scenario", "1790"))));
+            let mut g = Game::new(geo.clone(), dept.s(), &body.get_or("difficulty", "normal"), &seed, &body.get_or("scenario", "1790"));
+            crate::engine::objectifs::choisir(&mut g, &body.get("campagne")); // (SPEC-OBJECTIFS.md) courte, longue ; sinon sans fin
+            self.game = Some(Box::new(g));
             return json_(dict! {"ok" => true, "geo" => geo.version}, 200);
         }
         if path == "/api/cmd" {

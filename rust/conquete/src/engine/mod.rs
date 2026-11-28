@@ -58,6 +58,7 @@ pub mod commerce; // le commerce maritime (SPEC-EMPIRE, module 7)
 pub mod memoire; // caractère, mémoire et attitude des camps (SPEC-POLITIQUE, module 6)
 pub mod politique; // la politique intérieure (SPEC-POLITIQUE, module 5)
 pub mod agents; // les agents sur la carte (SPEC-POLITIQUE, module 4)
+pub mod objectifs; // les objectifs de campagne et les épisodes historiques (SPEC-OBJECTIFS.md)
 
 pub const SUBSTEP: f64 = 0.05; // jours
 pub const ATTRITION_STEP: f64 = 0.25; // jours : pas de l'usure, des désertions et du ravitaillement des armées
@@ -347,6 +348,9 @@ pub struct Game {
     pub commerce: Val,
     /// (SPEC-POLITIQUE, module 4) {id: agent} (voir agents.rs), sauvegardé.
     pub agents: Val,
+    /// (SPEC-OBJECTIFS.md) campagne, villes et places à tenir, date limite, épisodes (voir objectifs.rs) ; vide : une
+    /// partie sans fin (ni sauvegardé ni montré).
+    pub objectifs: Val,
 }
 
 impl Game {
@@ -414,6 +418,7 @@ impl Game {
             navales: dict! {},
             commerce: dict! {}, // (SPEC-EMPIRE, module 7)
             agents: dict! {}, // (SPEC-POLITIQUE, module 4)
+            objectifs: dict! {}, // (SPEC-OBJECTIFS.md)
         }
     }
 
