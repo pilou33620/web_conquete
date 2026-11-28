@@ -1,14 +1,14 @@
 2 parties depuis 1700, 1 ans, graines 3 à 4
 graine  fin                 guerres  durée  écart  vivants  techs  trésor  hommes  rails  places / erreur
-     3  1er mars 1701             0    0.0     24        5    0.0   10530    3949      0  24:43 33:30 40:54 47:53 64:43
+     3  1er mars 1701             0    0.0     25        5    0.0   10206    3865      0  24:43 33:31 40:53 47:56 64:40
      4  1er mars 1701             0    0.0     36        5    0.0    8373    3664      0  24:60 33:24 40:48 47:46 64:45
-moyenne                         0.0    0.0   30.0      5.0    0.0  9451.5  3806.5    0.0  erreurs : 0
+moyenne                         0.0    0.0   30.5      5.0    0.0  9289.5  3764.5    0.0  erreurs : 0
 mois de banqueroute / de famine (tous camps) : 0 / 0
-batailles : 35 ; par situation (nombre, assaillant vainqueur, vaincu qui décroche, pertes moyennes assaillant / défenseur) :
-  campagne       8   88 %    0 %      13 / 29
-  fort           9   56 %   33 %     105 / 57
-  ville         18   11 %   44 %      39 / 19
-stratégies (fois choisie, victoires) : bastions 7 (43 %), debord 22 (27 %), embus 2 (0 %), feurem 20 (85 %), frontal 1 (0 %), harcel 1 (0 %), prep 11 (73 %), tenir 6 (17 %)
+batailles : 37 ; par situation (nombre, assaillant vainqueur, vaincu qui décroche, pertes moyennes assaillant / défenseur) :
+  campagne       9   89 %    0 %      13 / 29
+  fort          11   45 %   45 %      94 / 53
+  ville         17   12 %   47 %      39 / 19
+stratégies (fois choisie, victoires) : bastions 8 (62 %), debord 22 (27 %), embus 1 (0 %), feurem 20 (80 %), frontal 1 (0 %), harcel 1 (0 %), prep 13 (69 %), tenir 8 (12 %)
 crues de ville (tous camps) : 0 en 2 ans de jeu
 gribeauval  trouvée en cours de partie par 0 camps sur 10
 percussion  trouvée en cours de partie par 0 camps sur 10
