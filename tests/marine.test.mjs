@@ -125,6 +125,9 @@ test('commerce : comptoirs de l’état, routes commerciales coupées par la fen
   const m = routesMer([{ id: 'r', proprio: 'FR', coupee: null, chemin: [[2, 2], [2, 6], [2, 15], [2, 25], [2, 30]] }], ici, () => 1);
   assert.deepEqual(m.map(x => [x.id, x.chemin.length]), [['r#0', 2], ['r#1', 2]]);
   assert.deepEqual(routesMer([{ id: 'r', chemin: [[2, 2]] }], ici, () => 1), [], 'un seul hexagone : rien');
+  // une route d'un théâtre à l'autre : coupée au rang `saut` (la traversée hors carte), même si les deux bouts sont dans la fenêtre
+  const s = routesMer([{ id: 'r', chemin: [[2, 2], [2, 6], [2, 25], [2, 30]], saut: 2 }], ici, () => 1);
+  assert.deepEqual(s.map(x => [x.id, x.chemin.length]), [['r#0', 2], ['r#1', 2]]);
   // hors de la fenêtre (ctx.local du banc) : ni comptoir, ni route
   const d = etatMarine(st, ctx);
   assert.equal(d.comptoirs.length + d.routes_mer.length, 0);

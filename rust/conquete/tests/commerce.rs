@@ -470,3 +470,159 @@ fn la_route_commerciale_evite_un_port_de_lac() {
     assert!(r.at("de").is_some(), "pas de route : {r}");
     assert!(r.at("de") != sandusky && r.at("vers") != sandusky, "la route part du lac Érié : {r}");
 }
+
+fn place(g: &Game, nom: &str) -> i64 {
+    (0..g.nodes.len() as i64).find(|&n| g.geo.nodes.at(n).at("name") == nom).unwrap_or_else(|| panic!("{nom} absent"))
+}
+
+/// Un port de mer des Antilles (au sud du 19e parallèle, à l'est du 75e méridien ouest).
+fn port_des_antilles(g: &Game) -> i64 {
+    (0..g.nodes.len() as i64)
+        .find(|&n| {
+            let gn = g.geo.nodes.at(n);
+            g.geo.theatre_de(n) == Some("amerique") && C::port_de_mer(g, n) && g.geo.lat_of(gn.atf("y")) < 19.0 && g.geo.lon_of(gn.atf("x")) > -75.0
+        })
+        .expect("pas de port des Antilles")
+}
+
+/// Un très long trajet sur l'eau, des Antilles à Québec, réussit (avant, la recherche renonçait au-delà de 400 000 cases) ;
+/// la route commerciale entre les deux se fait.
+#[test]
+fn un_long_trajet_des_antilles_a_quebec() {
+    let mut g = partie("FR");
+    let (quebec, antilles) = (place(&g, "Québec"), port_des_antilles(&g));
+    let (cq, ca) = (M::case_port(&g.geo, quebec).unwrap(), M::case_port(&g.geo, antilles).unwrap());
+    let ch = M::chemin_mer(&g.geo, ca, cq).expect("pas de chemin des Antilles à Québec");
+    assert!(ch.len() > 300, "{} cases seulement", ch.len());
+    assert_eq!(*ch.last().unwrap(), cq);
+    assert!(M::chemin_mer(&g.geo, cq, ca).is_some(), "ni de Québec aux Antilles");
+    // la route commerciale : Québec au joueur (son seul port d'Amérique), le port des Antilles à une colonie anglaise
+    for (n, o, pop) in [(quebec, "FR", 10_000_000), (antilles, "AGB", 10_000_000)] {
+        g.nodes.at(n).update(&dict! {"owner" => o, "pop" => pop});
+    }
+    D::apply(&mut g, "FR", "AGB", "commerce", 0, &Val::None, &Val::None);
+    let r = g.commerce.at("routes").at("AGB-FR");
+    assert_eq!((r.at("de"), r.at("vers")), (Val::from(antilles), Val::from(quebec)), "{r}");
+    assert!(!r.has("saut"), "une route d'un seul théâtre ne saute pas");
+}
+
+/// Deux camps sans port dans un même théâtre : la route commerciale passe de l'un à l'autre par la route maritime qui les
+/// relie (le chemin saute de sa case de départ à sa case d'arrivée) ; elle rapporte et se coupe comme les autres.
+#[test]
+fn une_route_commerciale_relie_deux_theatres() {
+    let mut g = partie("FR");
+    // la colonie anglaise n'a de ports qu'en Amérique, la France qu'en Europe
+    assert!(g.owned_nodes("AGB").iter().all(|n| g.geo.theatre_de(n.ati("id")) == Some("amerique")));
+    assert!(g.owned_nodes("FR").iter().all(|n| g.geo.theatre_de(n.ati("id")) == Some("europe")));
+    D::apply(&mut g, "FR", "AGB", "commerce", 0, &Val::None, &Val::None);
+    let r = g.commerce.at("routes").at("AGB-FR");
+    assert!(r.at("de").is_some(), "pas de route : {r}");
+    let (de, vers) = (r.ati("de"), r.ati("vers"));
+    assert_eq!((g.geo.theatre_de(de), g.geo.theatre_de(vers)), (Some("amerique"), Some("europe")), "{r}");
+    let rm = geo::route_mer(&g.geo, "amerique-europe").unwrap();
+    let (ch, s) = (r.at("chemin"), r.ati("saut"));
+    assert_eq!(json::dumps(&ch.at(s - 1)), json::dumps(&rm.at("de")), "avant le saut : le départ de la route maritime");
+    assert_eq!(json::dumps(&ch.at(s)), json::dumps(&rm.at("vers")), "après le saut : son arrivée");
+    // chaque morceau suit l'eau, case à case
+    for (i, (a, b)) in ch.iter().zip(ch.iter().skip(1)).enumerate() {
+        let pas = (a.at(0).i() - b.at(0).i()).abs().max((a.at(1).i() - b.at(1).i()).abs());
+        assert!(pas == 1 || i as i64 + 1 == s, "saut au rang {}", i + 1);
+    }
+    let v = V::player_state(&mut g, 0).at("routes_mer").iter().find(|x| x.at("id") == "AGB-FR").expect("route absente de la vue");
+    assert_eq!(v.ati("saut"), s);
+    assert!(v.at("coupee").is_none() && g.factions.at("FR").at("_mer").atf("routes") > 0.0);
+    // un corsaire sur le morceau d'Amérique la coupe
+    let x = autre_port(&g, &["FR"]);
+    let xp = g.owned_nodes(&x).iter().map(|n| n.ati("id")).find(|&n| C::port_de_mer(&g, n)).unwrap();
+    let e = flotte(&mut g, &x, xp, &["corvette"]);
+    assert!(M::ordre(&mut g, &x, &e.at("id"), &dict! {"ordre" => "corsaire", "cible" => "FR"}).0);
+    let m = ch.at(s / 2);
+    e.update(&dict! {"x" => m.at(0), "y" => m.at(1), "a_quai" => Val::None});
+    C::revenus(&mut g);
+    assert_eq!(g.factions.at("FR").at("_mer").atf("routes"), 0.0);
+    assert!(g.factions.at(&x).at("_mer").atf("corsaires") > 0.0);
+}
+
+/// Le revenu de la mer suit les routes réellement ouvertes, jour après jour : une route coupée au milieu du mois ne
+/// rapporte plus dès le lendemain, et rapporte de nouveau le jour où elle se rouvre.
+#[test]
+fn le_revenu_de_la_mer_suit_les_routes_du_jour() {
+    let mut g = partie("FR");
+    let b = autre_port(&g, &["FR"]);
+    D::apply(&mut g, "FR", &b, "commerce", 0, &Val::None, &Val::None);
+    let id = if "FR" < b.as_str() { format!("FR-{b}") } else { format!("{b}-FR") };
+    let r = g.commerce.at("routes").at(&id);
+    let routes = |g: &Game| g.factions.at("FR").at("_mer").atf("routes");
+    assert!(routes(&g) > 0.0);
+    g._blockade.push(r.at("de"));
+    g.new_day();
+    assert_eq!(routes(&g), 0.0, "la route coupée rapporte encore");
+    g._blockade = conquete::pyset![];
+    g.new_day();
+    assert!(routes(&g) > 0.0, "la route rouverte ne rapporte pas");
+    // et ce revenu entre au trésor chaque jour (compute_income le lit)
+    g.compute_income();
+    assert!(g.factions.at("FR").at("_trade").atf("livres") >= routes(&g) - 0.01);
+}
+
+/// Un corsaire sur un comptoir pille les marchands de sa cible : leur vente est perdue, il en prend sa part, la vue le
+/// montre, et il finit par leur prendre une flûte.
+#[test]
+fn un_corsaire_pille_un_comptoir() {
+    let mut g = partie("FR");
+    let c = comptoir(&g, "mogador");
+    let p = port_vers(&g, "FR", c);
+    let f = flotte(&mut g, "FR", p, &["flute", "flute"]);
+    f.update(&dict! {"x" => c.0, "y" => c.1, "a_quai" => Val::None});
+    assert!(M::ordre(&mut g, "FR", &f.at("id"), &dict! {"ordre" => "commerce", "cible" => "mogador"}).0);
+    C::revenus(&mut g);
+    assert!(g.factions.at("FR").at("_mer").atf("comptoirs") > 0.0, "les marchands ne vendent pas");
+    let x = autre_port(&g, &["FR"]);
+    let xp = g.owned_nodes(&x).iter().map(|n| n.ati("id")).find(|&n| C::port_de_mer(&g, n)).unwrap();
+    let k = flotte(&mut g, &x, xp, &["fregate"]);
+    assert!(M::ordre(&mut g, &x, &k.at("id"), &dict! {"ordre" => "corsaire", "cible" => "FR"}).0);
+    k.update(&dict! {"x" => c.0, "y" => c.1, "a_quai" => Val::None, "chemin" => list![], "dest" => Val::None});
+    assert!(!g.at_war(&x, "FR"));
+    C::revenus(&mut g);
+    assert_eq!(g.factions.at("FR").at("_mer").atf("comptoirs"), 0.0, "la vente pillée rapporte encore");
+    let attendu = R::CORSAIRE_PART * 2.0 * C::prix_du_mois(&g, "ivoire");
+    assert!((g.factions.at(&x).at("_mer").atf("corsaires") - attendu).abs() < 0.02);
+    assert!(C::comptoir_pille(&g, &k).is_some());
+    let vc = V::player_state(&mut g, 0).at("comptoirs").iter().find(|c| c.at("id") == "mogador").unwrap();
+    assert!(vc.atb("pille") && !vc.atb("dispute"), "{vc}");
+    for _ in 0..30 {
+        if f.at("navires").get_or("flute", 0).i() < 2 {
+            break;
+        }
+        g.t += 30.0;
+        C::mois(&mut g);
+    }
+    assert_eq!(f.at("navires").at("flute").i(), 1, "aucune flûte prise en trente mois");
+    assert_eq!(k.at("navires").at("flute").i(), 1, "la flûte prise rejoint le corsaire");
+}
+
+/// L'IA ramène sa flotte d'expédition : restée dans un théâtre où elle n'a pas de port, l'armée débarquée, elle rentre
+/// par la route maritime quand sa colonie n'est plus en guerre (pas avant).
+#[test]
+fn l_ia_ramene_sa_flotte_d_expedition() {
+    let mut g = Game::new(carte(), "IMO", &Val::from("normal"), &Val::from(13), &Val::from("1700"));
+    let mut ai = g.ais.get_mut("FR").unwrap().take().unwrap();
+    // une flotte de guerre française au quai de Québec (la Nouvelle-France, vassale)
+    let quebec = place(&g, "Québec");
+    let route = geo::route_mer(&g.geo, "europe-amerique").unwrap();
+    let p = port_vers(&g, "FR", (route.at("de").ati(0), route.at("de").ati(1)));
+    let w = flotte(&mut g, "FR", p, &["fregate"]);
+    let (qx, qy) = M::case_port(&g.geo, quebec).unwrap();
+    w.update(&dict! {"x" => qx, "y" => qy, "a_quai" => quebec});
+    g.set_status("AFR", "AGB", "guerre");
+    ai.commerce_clock = 0.0;
+    conquete::ai::commerce::jouer(&mut g, &mut ai);
+    assert_eq!(w.at("ordre"), "", "la flotte rentre alors que la colonie est en guerre");
+    g.set_status("AFR", "AGB", "paix");
+    g.t += 1.0;
+    ai.commerce_clock = 0.0;
+    conquete::ai::commerce::jouer(&mut g, &mut ai);
+    *g.ais.get_mut("FR").unwrap() = Some(ai);
+    assert!(w.get("ordre") == "route" || C::est_en_mer(&g, &w.at("id")), "la flotte ne rentre pas : {w}");
+    assert_eq!(w.at("route"), "amerique-europe");
+}

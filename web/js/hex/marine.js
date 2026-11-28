@@ -139,14 +139,16 @@ export function etatMarine(st, ctx) {
 }
 
 // Les routes commerciales de la vue pour marine.js : chaque chemin de cases → hexagones d'eau de la fenêtre (sans doublon
-// à la suite) ; une route qui sort de la fenêtre et y revient se coupe en morceaux (id#k), sinon le ruban couperait les terres.
+// à la suite) ; une route qui sort de la fenêtre et y revient se coupe en morceaux (id#k), sinon le ruban couperait les terres ;
+// une route d'un théâtre à l'autre (carte Monde) se coupe aussi au rang `saut` de son chemin (la traversée hors carte).
 export function routesMer(routes, ici, num) {
   const out = [];
   for (const r of routes || []) {
     let bout = [], k = 0;
     const fin = () => { if (bout.length >= 2) out.push({ id: `${r.id}#${k++}`, chemin: bout, proprio: num(r.proprio), coupee: r.coupee || null }); bout = []; };
-    for (const [x, y] of r.chemin || []) {
+    for (const [i, [x, y]] of (r.chemin || []).entries()) {
       const c = ici(x, y);
+      if (i === r.saut) fin();
       if (c < 0) fin();
       else if (c !== bout[bout.length - 1]) bout.push(c);
     }

@@ -5,16 +5,18 @@
 //! - comptoirs : [{id, nom, x, y, theatre, denree, places, navires: [{flotte, owner}]}], faits de `g.geo.comptoirs` ;
 //! - routes : {id: {id, proprio, partenaire, de, vers (places, ou None : pas de chemin), chemin [[x, y]…], boite [x0, y0,
 //!   x1, y1], ports (nombre de ports des deux camps quand on a cherché), valeur (livres par jour pour chacun), coupee
-//!   (None | "blocus" | "ennemi" | "corsaire")}}, une par accord commercial (`id` = "a-b", a < b) ;
-//! - marche : {denrée: {prix, offre, demande}}, refait chaque mois ;
+//!   (None | "blocus" | "ennemi" | "corsaire"), saut (carte monde, une route d'un théâtre à l'autre : le rang dans le
+//!   chemin de l'arrivée de la route maritime, où le chemin saute)}}, une par accord commercial (`id` = "a-b", a < b) ;
+//! - marche : {denrée: {prix, offre, demande}}, refait chaque jour avec le revenu ;
 //! - en_mer : {fid: flotte} : les flottes en traversée, sorties de g.flottes (rien ne les voit ni ne les combat), avec
 //!   `en_mer` {route, arrivee (jour de la partie)}).
 //!
-//! Le revenu se calcule une fois par mois (`mois`) en livres par jour, rangé dans `f._mer` {plantations, comptoirs, routes,
-//! corsaires} ; compute_income l'ajoute au commerce du camp. Le calcul reste léger : les chemins des routes ne se
-//! recherchent que quand l'accord naît ou qu'un de leurs ports change de main. En Aquitaine aussi (routes entre ses ports
-//! de mer, corsaires, marché) ; mais ni comptoirs (ceux de la carte monde) ni plantations (pas de denrée hors des
-//! théâtres coloniaux).
+//! Le revenu (livres par jour, rangé dans `f._mer` {plantations, comptoirs, routes, corsaires}) se refait chaque jour
+//! (`revenus`, depuis Game::new_day, avant compute_income qui l'ajoute au commerce du camp) d'après les routes ouvertes,
+//! les comptoirs tenus et les corsaires de ce jour-là : une route coupée au milieu du mois cesse de rapporter le lendemain.
+//! Le calcul reste léger : les chemins des routes ne se recherchent que quand l'accord naît ou qu'un de leurs ports change
+//! de main (`mois`). En Aquitaine aussi (routes entre ses ports de mer, corsaires, marché), sans comptoirs ni plantations
+//! (pas de denrée hors des théâtres coloniaux) ; les théâtres coloniaux joués à part ont leurs comptoirs (geo::COMPTOIRS).
 //! - mouvements : [{sens: "depart" | "arrivee", id, proprio, case [x, y], route, navires, t}] : les flottes qui ont quitté
 //!   la carte par une route maritime ou y sont apparues depuis le début du dernier tour des IA (vue `departs`, `arrivees`).
 
@@ -28,7 +30,8 @@ pub fn etat(g: &mut Game) -> Val {
         g.commerce = dict! {};
     }
     let c = g.commerce.clone();
-    if !c.has("comptoirs") {
+    // (une sauvegarde d'un théâtre joué à part d'avant ses comptoirs en a une liste vide : on les pose)
+    if !c.has("comptoirs") || (c.at("comptoirs").len() == 0 && g.geo.comptoirs.len() > 0) {
         let l: Val = g.geo.comptoirs.iter().map(|k| {
             dict! {"id" => k.at("id"), "nom" => k.at("nom"), "x" => k.at("x"), "y" => k.at("y"), "theatre" => k.at("theatre"),
                    "denree" => k.at("denree"), "places" => R::COMPTOIR_PLACES, "navires" => list![]}
@@ -140,24 +143,44 @@ fn ports_par_camp(g: &Game) -> HashMap<String, Vec<i64>> {
         .collect()
 }
 
+/// Le premier port de la liste (3 au plus) d'où la mer mène à la case c (ou, si `depuis`, de c au port) : (port, chemin
+/// du port à c, case du port comprise ; ou de c au port, sans c), ou None.
+fn port_relie(geo: &GeoMap, ports: &[i64], c: (i64, i64), depuis: bool) -> Option<(i64, Vec<(i64, i64)>)> {
+    ports.iter().take(3).find_map(|&n| {
+        let cp = M::case_port(geo, n)?;
+        let ch = if depuis { M::chemin_mer(geo, c, cp)? } else { [vec![cp], M::chemin_mer(geo, cp, c)?].concat() };
+        Some((n, ch))
+    })
+}
+
 /// Le chemin d'une route entre les camps a et b : leurs ports principaux (les plus peuplés) dans un théâtre où ils ont
-/// tous deux un port reliés par l’eau, de préférence celui de la capitale de a, puis de b. (de, vers, chemin) ou None.
-fn tracer(g: &Game, pa: &[i64], pb: &[i64], a: &str, b: &str) -> Option<(i64, i64, Vec<(i64, i64)>)> {
+/// tous deux un port reliés par l’eau, de préférence celui de la capitale de a, puis de b ; sinon (carte monde), d'un
+/// théâtre de a à un théâtre de b par la route maritime qui les relie : le chemin saute alors de la case de départ de la
+/// route maritime à sa case d'arrivée, dont `saut` est le rang dans le chemin. (de, vers, chemin, saut) ou None.
+fn tracer(g: &Game, pa: &[i64], pb: &[i64], a: &str, b: &str) -> Option<(i64, i64, Vec<(i64, i64)>, Option<usize>)> {
     let geo = &g.geo;
-    let mut theatres: Vec<Option<&'static str>> = vec![];
-    for code in [a, b] {
+    let capitale = |code: &str| {
         let cap = g.capital_of(code);
-        if cap.is_some() {
-            theatres.push(geo.theatre_de(cap.i()));
+        if cap.is_some() { Some(geo.theatre_de(cap.i())) } else { None }
+    };
+    let (ca, cb) = (capitale(a), capitale(b));
+    // les théâtres où un camp a un port, celui de sa capitale d'abord
+    let siens = |cap: Option<Option<&'static str>>, ports: &[i64]| {
+        let mut out: Vec<Option<&'static str>> = vec![];
+        for t in cap.into_iter().chain(ports.iter().map(|&n| geo.theatre_de(n))) {
+            if !out.contains(&t) && ports.iter().any(|&n| geo.theatre_de(n) == t) {
+                out.push(t);
+            }
+        }
+        out
+    };
+    let mut theatres: Vec<Option<&'static str>> = vec![];
+    for t in ca.into_iter().chain(cb).chain(pa.iter().map(|&n| geo.theatre_de(n))) {
+        if !theatres.contains(&t) {
+            theatres.push(t);
         }
     }
-    theatres.extend(pa.iter().map(|&n| geo.theatre_de(n)));
-    let mut vus: Vec<Option<&'static str>> = vec![];
     for t in theatres {
-        if vus.contains(&t) {
-            continue;
-        }
-        vus.push(t);
         // les ports les plus peuplés d'abord, mais reliés par l'eau : un port de lac (Grands Lacs) ne commerce pas avec
         // la mer, on passe au suivant (3 par camp au plus : chemin_mer refuse vite deux eaux différentes, mais peut chercher longtemps dans la même)
         let xs: Vec<i64> = pa.iter().copied().filter(|&n| geo.theatre_de(n) == t).take(3).collect();
@@ -168,8 +191,23 @@ fn tracer(g: &Game, pa: &[i64], pb: &[i64], a: &str, b: &str) -> Option<(i64, i6
                     if let Some(ch) = M::chemin_mer(geo, cx, cy) {
                         let mut ch = ch;
                         ch.insert(0, cx);
-                        return Some((x, y, ch));
+                        return Some((x, y, ch, None));
                     }
+                }
+            }
+        }
+    }
+    // (carte monde) pas de théâtre commun : d'un théâtre à l'autre par la route maritime qui les relie (geo.routes_mer)
+    for ta in siens(ca, pa).into_iter().flatten() {
+        for tb in siens(cb, pb).into_iter().flatten() {
+            let Some(rm) = crate::geo::route_mer(geo, &format!("{ta}-{tb}")) else { continue };
+            let (de, vers) = ((rm.at("de").ati(0), rm.at("de").ati(1)), (rm.at("vers").ati(0), rm.at("vers").ati(1)));
+            let xs: Vec<i64> = pa.iter().copied().filter(|&n| geo.theatre_de(n) == Some(ta)).collect();
+            let ys: Vec<i64> = pb.iter().copied().filter(|&n| geo.theatre_de(n) == Some(tb)).collect();
+            if let Some((x, aller)) = port_relie(geo, &xs, de, false) {
+                if let Some((y, retour)) = port_relie(geo, &ys, vers, true) {
+                    let saut = aller.len();
+                    return Some((x, y, [aller, vec![vers], retour].concat(), Some(saut)));
                 }
             }
         }
@@ -186,11 +224,14 @@ fn faire_route(g: &mut Game, a: &str, b: &str, ports: &HashMap<String, Vec<i64>>
     let r = dict! {"id" => format!("{a}-{b}"), "proprio" => a, "partenaire" => b, "de" => Val::None, "vers" => Val::None,
                    "chemin" => list![], "boite" => Val::None, "ports" => pa.len() + pb.len(), "valeur" => 0.0, "coupee" => Val::None};
     if !pa.is_empty() && !pb.is_empty() {
-        if let Some((x, y, ch)) = tracer(g, pa, pb, a, b) {
+        if let Some((x, y, ch, saut)) = tracer(g, pa, pb, a, b) {
             let (x0, y0) = ch.iter().fold((i64::MAX, i64::MAX), |m, c| (m.0.min(c.0), m.1.min(c.1)));
             let (x1, y1) = ch.iter().fold((i64::MIN, i64::MIN), |m, c| (m.0.max(c.0), m.1.max(c.1)));
             r.update(&dict! {"de" => x, "vers" => y, "chemin" => ch.iter().map(|&(cx, cy)| list![cx, cy]).collect::<Val>(),
                              "boite" => list![x0, y0, x1, y1]});
+            if let Some(i) = saut {
+                r.set("saut", i);
+            }
         }
     }
     let c = etat(g);
@@ -225,6 +266,32 @@ pub fn de_guerre(f: &Val) -> bool {
 /// La route est-elle coupée, et par qui : ("blocus", None), ("ennemi" | "corsaire", la flotte). Un port bloqué, ou une
 /// flotte armée en guerre avec l'un des deux camps (ou un corsaire qui vise l'un d'eux) à une case près du chemin.
 pub fn coupure(g: &Game, r: &Val) -> Option<(&'static str, Val)> {
+    coupure_parmi(g, r, &armees_en_mer(g))
+}
+
+/// Une flotte qui peut couper une route (armees_en_mer) : la flotte, son maître, sa case, le camp que vise son ordre
+/// « corsaire » (sinon None).
+struct Armee {
+    f: Val,
+    o: String,
+    x: i64,
+    y: i64,
+    course: Option<String>,
+}
+
+/// Les flottes qui peuvent couper une route : armées, pas à quai (relevées une fois pour toutes les routes).
+fn armees_en_mer(g: &Game) -> Vec<Armee> {
+    g.flottes.values().into_iter().filter(|f| f.get("a_quai").is_none() && de_guerre(f)).map(|f| Armee {
+        o: f.ats("owner"),
+        x: f.ati("x"),
+        y: f.ati("y"),
+        course: if f.get("ordre") == "corsaire" && f.get("cible").is_str() { Some(f.ats("cible")) } else { None },
+        f,
+    }).collect()
+}
+
+/// coupure, parmi ces flottes (armees_en_mer).
+fn coupure_parmi(g: &Game, r: &Val, flottes: &[Armee]) -> Option<(&'static str, Val)> {
     if r.at("de").is_none() {
         return None;
     }
@@ -234,21 +301,17 @@ pub fn coupure(g: &Game, r: &Val) -> Option<(&'static str, Val)> {
     let (a, b) = (r.ats("proprio"), r.ats("partenaire"));
     let bx = r.at("boite");
     let (x0, y0, x1, y1) = (bx.ati(0), bx.ati(1), bx.ati(2), bx.ati(3));
-    for f in g.flottes.values() {
-        if f.get("a_quai").is_some() || !de_guerre(&f) {
-            continue;
-        }
-        let o = f.ats("owner");
-        let corsaire = f.get("ordre") == "corsaire" && (f.get("cible") == a.as_str() || f.get("cible") == b.as_str());
-        if !corsaire && !g.at_war(&o, &a) && !g.at_war(&o, &b) {
-            continue;
-        }
-        let (fx, fy) = (f.ati("x"), f.ati("y"));
+    for k in flottes {
+        let (fx, fy) = (k.x, k.y);
         if fx < x0 - 1 || fx > x1 + 1 || fy < y0 - 1 || fy > y1 + 1 {
             continue;
         }
+        let corsaire = k.course.as_ref().is_some_and(|c| *c == a || *c == b);
+        if !corsaire && !g.at_war(&k.o, &a) && !g.at_war(&k.o, &b) {
+            continue;
+        }
         if r.at("chemin").iter().any(|c| (c.at(0).i() - fx).abs() <= 1 && (c.at(1).i() - fy).abs() <= 1) {
-            return Some((if corsaire { "corsaire" } else { "ennemi" }, f));
+            return Some((if corsaire { "corsaire" } else { "ennemi" }, k.f.clone()));
         }
     }
     None
@@ -256,7 +319,8 @@ pub fn coupure(g: &Game, r: &Val) -> Option<(&'static str, Val)> {
 
 /// La route que ce corsaire coupe en ce moment, s'il en coupe une.
 pub fn coupure_par(g: &Game, f: &Val) -> Option<Val> {
-    partie(g, "routes").values().into_iter().find(|r| coupure(g, r).is_some_and(|(_, x)| x.is(f)))
+    let fl = armees_en_mer(g);
+    partie(g, "routes").values().into_iter().find(|r| coupure_parmi(g, r, &fl).is_some_and(|(_, x)| x.is(f)))
 }
 
 // ================================================================== comptoirs
@@ -320,6 +384,19 @@ fn disputeur(g: &Game, c: &Val, occ: &[Val]) -> Option<Val> {
     })
 }
 
+/// Un corsaire qui vise ce camp, sur le comptoir (en mer, pas au combat) : il pille les marchands du camp qui y sont (leur
+/// vente est perdue, il en prend sa part), ou None.
+fn corsaire_sur(g: &Game, c: &Val, victime: &str) -> Option<Val> {
+    g.flottes.values().into_iter().find(|f| {
+        f.get("ordre") == "corsaire" && f.get("cible") == victime && f.get("a_quai").is_none() && !f.getb("bataille") && de_guerre(f) && sur_place(f, c)
+    })
+}
+
+/// Le comptoir où le corsaire pille en ce moment des marchands de sa cible, s'il y en a un.
+pub fn comptoir_pille(g: &Game, f: &Val) -> Option<Val> {
+    partie(g, "comptoirs").iter().find(|cp| corsaire_sur(g, cp, f.at("cible").s()).is_some_and(|k| k.is(f)) && occupants(g, cp).iter().any(|m| m.at("owner") == f.at("cible")))
+}
+
 /// Unités de denrée que la flotte vend au comptoir : ses flûtes (COMPTOIR_FLUTES au plus).
 fn unites(f: &Val) -> f64 {
     f.at("navires").get_or("flute", 0).i().min(R::COMPTOIR_FLUTES) as f64
@@ -372,8 +449,9 @@ pub fn mois(g: &mut Game) {
     // les corsaires : part du revenu des routes qu'ils coupent, marchands pris, incidents
     revenus(g);
     let mut pilleurs: Vec<(Val, String)> = vec![];
+    let fl = armees_en_mer(g);
     for r in routes.values() {
-        let Some(("corsaire", f)) = coupure(g, &r) else { continue };
+        let Some(("corsaire", f)) = coupure_parmi(g, &r, &fl) else { continue };
         let cible = f.ats("cible");
         if !pilleurs.iter().any(|(p, _)| p.is(&f)) {
             pilleurs.push((f.clone(), cible.clone()));
@@ -388,6 +466,37 @@ pub fn mois(g: &mut Game) {
                 // (page P3) corsaire, route et victime : la page y joue l'abordage (hex/marine.js scenesCommerce)
                 g.log("eco", &t, &dict! {"x" => f.at("x"), "y" => f.at("y"), "who" => &o, "important" => cible == g.player,
                     "extra" => dict!{"corsaire" => f.at("id"), "route" => r.at("id"), "victime" => &cible}});
+            }
+        }
+    }
+    // les corsaires sur un comptoir : ils pillent les marchands de leur cible, et en prennent parfois un navire
+    for cp in c.at("comptoirs").iter() {
+        let occ = occupants(g, &cp);
+        if disputeur(g, &cp, &occ).is_some() {
+            continue;
+        }
+        for m in occ {
+            let cible = m.ats("owner");
+            let Some(f) = corsaire_sur(g, &cp, &cible) else { continue };
+            if !pilleurs.iter().any(|(p, _)| p.is(&f)) {
+                pilleurs.push((f.clone(), cible.clone()));
+            }
+            let mut rng = Random::new_str(&format!("{}-corsaire-{}-{}-{}", g.seed, f.at("id"), m.at("id"), py::int(g.t)));
+            if rng.random() < R::CORSAIRE_PRISE {
+                let rang = m.at("pv").get_or("flute", list![]).len().saturating_sub(1);
+                for (t, hp) in M::retirer(&m, &[("flute".to_string(), rang)]) {
+                    M::ajouter(&f, &t, hp);
+                }
+                if M::nb_navires(&m) == 0 {
+                    M::supprimer(g, &m);
+                }
+                let o = f.ats("owner");
+                if o == g.player || cible == g.player {
+                    let t = format!("Des corsaires {} prennent un navire marchand {} au comptoir {}.", R::de(&g.fname(&o)), R::de(&g.fname(&cible)),
+                        R::de(&cp.ats("nom")));
+                    g.log("eco", &t, &dict! {"x" => f.at("x"), "y" => f.at("y"), "who" => &o, "important" => cible == g.player,
+                        "extra" => dict!{"corsaire" => f.at("id"), "comptoir" => cp.at("id"), "victime" => &cible}});
+                }
             }
         }
     }
@@ -429,6 +538,7 @@ pub fn revenus(g: &mut Game) {
     let routes = c.at("routes");
     let mut ouvertes: HashMap<String, f64> = HashMap::new(); // revenu des routes ouvertes, par camp
     let mut pille: HashMap<String, f64> = HashMap::new(); // pris par les corsaires, par camp
+    let fl = armees_en_mer(g);
     for r in routes.values() {
         if r.at("de").is_none() {
             continue;
@@ -437,7 +547,7 @@ pub fn revenus(g: &mut Game) {
         let gross = |x: &str| g.factions.at(x).get_or("_gross_livres", 0).f().max(0.0);
         let v = R::ROUTE_BASE + R::ROUTE_PART * gross(&a).min(gross(&b));
         r.set("valeur", py::round_n(v, 2));
-        match coupure(g, &r) {
+        match coupure_parmi(g, &r, &fl) {
             None => {
                 r.set("coupee", Val::None);
                 *ouvertes.entry(a).or_default() += v;
@@ -473,6 +583,7 @@ pub fn revenus(g: &mut Game) {
         plant.push((o, d.to_string(), u));
     }
     let mut compt: Vec<(String, String, f64)> = vec![];
+    let mut pille_cp: Vec<(String, String, f64)> = vec![]; // (corsaire, denrée, unités) : la vente des marchands qu'il pille
     for cp in c.at("comptoirs").iter() {
         let occ = occupants(g, &cp);
         let disp = disputeur(g, &cp, &occ).is_some();
@@ -480,7 +591,10 @@ pub fn revenus(g: &mut Game) {
             if !disp {
                 let u = unites(&f);
                 *offre.get_mut(cp.at("denree").s()).unwrap() += u;
-                compt.push((f.ats("owner"), cp.ats("denree"), u));
+                match corsaire_sur(g, &cp, f.at("owner").s()) {
+                    Some(k) => pille_cp.push((k.ats("owner"), cp.ats("denree"), u)),
+                    None => compt.push((f.ats("owner"), cp.ats("denree"), u)),
+                }
             }
         }
     }
@@ -496,7 +610,8 @@ pub fn revenus(g: &mut Game) {
         let pl: f64 = plant.iter().filter(|x| x.0 == code).map(|x| x.2 * px(&x.1) * R::PLANTATION_K).sum();
         let co: f64 = compt.iter().filter(|x| x.0 == code).map(|x| x.2 * px(&x.1)).sum();
         let ro = ouvertes.get(&code).copied().unwrap_or(0.0);
-        let cs = pille.get(&code).copied().unwrap_or(0.0);
+        let cs = pille.get(&code).copied().unwrap_or(0.0)
+            + pille_cp.iter().filter(|x| x.0 == code).map(|x| R::CORSAIRE_PART * x.2 * px(&x.1)).sum::<f64>();
         if pl + co + ro + cs > 0.0 || f.has("_mer") {
             f.set("_mer", dict! {"plantations" => py::round_n(pl, 2), "comptoirs" => py::round_n(co, 2), "routes" => py::round_n(ro, 2),
                                  "corsaires" => py::round_n(cs, 2)});
@@ -611,19 +726,25 @@ pub fn vue(g: &mut Game, out: &Val, seen: &dyn Fn(f64, f64) -> bool) {
     for cp in c.at("comptoirs").iter() {
         let occ = occupants(g, &cp);
         let disp = disputeur(g, &cp, &occ).is_some();
+        let pille = !disp && occ.iter().any(|f| corsaire_sur(g, &cp, f.at("owner").s()).is_some());
         comptoirs.push(dict! {"id" => cp.at("id"), "nom" => cp.at("nom"), "case" => list![cp.at("x"), cp.at("y")],
             "denree" => cp.at("denree"), "places" => cp.at("places"),
             "navires" => occ.iter().map(|f| dict!{"flotte" => f.at("id"), "proprio" => f.at("owner")}).collect::<Val>(),
-            "dispute" => disp});
+            "dispute" => disp, "pille" => pille});
     }
     let routes = list![];
+    let fl = armees_en_mer(g);
     for r in c.at("routes").values() {
         if r.at("de").is_none() {
             continue;
         }
-        let coupee = coupure(g, &r).map(|x| x.0);
-        routes.push(dict! {"id" => r.at("id"), "chemin" => r.at("chemin"), "proprio" => r.at("proprio"), "partenaire" => r.at("partenaire"),
-            "de" => r.at("de"), "vers" => r.at("vers"), "valeur" => r.at("valeur"), "coupee" => coupee});
+        let coupee = coupure_parmi(g, &r, &fl).map(|x| x.0);
+        let v = dict! {"id" => r.at("id"), "chemin" => r.at("chemin"), "proprio" => r.at("proprio"), "partenaire" => r.at("partenaire"),
+            "de" => r.at("de"), "vers" => r.at("vers"), "valeur" => r.at("valeur"), "coupee" => coupee};
+        if r.has("saut") {
+            v.set("saut", r.at("saut")); // (d'un théâtre à l'autre : le ruban s'interrompt avant ce rang du chemin)
+        }
+        routes.push(v);
     }
     let marche = c.at("marche");
     let marche = if marche.truthy() {

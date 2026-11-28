@@ -1,7 +1,8 @@
 //! L'IA du commerce maritime (SPEC-EMPIRE, module 7), appelée à chaque pas de l'IA mais qui ne regarde que tous les dix
 //! jours : des flûtes vers les comptoirs libres du théâtre où elle a un port, des corsaires contre un rival quand elle
-//! n'ose pas la guerre (rare), et sur la carte monde, de temps en temps, une flotte (et une petite armée) vers une colonie
-//! en guerre, par l'ordre « route » ; à l'arrivée, l'armée gagne le port ami le plus proche et débarque. Les accords
+//! n’ose pas la guerre (rare ; ils pillent ses routes, sinon ses marchands sur un comptoir), et sur la carte monde, de temps
+//! en temps, une flotte (et une petite armée) vers une colonie en guerre, par l’ordre « route » ; à l’arrivée, l’armée gagne
+//! le port ami le plus proche et débarque, et la flotte rentre quand la colonie n’est plus en guerre (retours). Les accords
 //! commerciaux, eux, viennent de la diplomatie des IA (gouvernement.rs) : chaque accord fait sa route.
 //! Peu coûteuse : quelques boucles sur ses flottes et sur les comptoirs, une recherche de chemin au plus par ordre donné,
 //! et une destination injoignable n'est pas recherchée de nouveau avant trois mois. Son hasard lui est propre (graine de
@@ -34,6 +35,37 @@ pub fn jouer(g: &mut Game, ai: &mut AI) {
     marchands(g, ai, &code);
     corsaires(g, ai, &code, &mut rng);
     expedition(g, ai, &code, &mut rng);
+    retours(g, ai, &code);
+}
+
+/// (carte monde) Une flotte de guerre restée dans un théâtre où le camp n'a pas de port, l'expédition finie (l'armée a
+/// débarqué et plus aucune de ses colonies n'y est en guerre), rentre par la route maritime vers le théâtre de sa capitale.
+fn retours(g: &mut Game, ai: &mut AI, code: &str) {
+    let cap = g.capital_of(code);
+    if g.geo.version != VERSION_MONDE || cap.is_none() {
+        return;
+    }
+    let Some(chez) = g.geo.theatre_de(cap.i()) else { return };
+    for f in mes_flottes(g, code) {
+        if !C::de_guerre(&f) || f.get("ordre") != "" || f.atb("chemin") || M::armee_a_bord(&f).truthy() {
+            continue;
+        }
+        let Some(t) = g.geo.theatre_case(f.atf("x") + 0.5, f.atf("y") + 0.5) else { continue };
+        if t == chez || refroidi(ai, g, &tup!["retour", t]) {
+            continue;
+        }
+        let port = g.owned_nodes(code).iter().any(|n| g.geo.theatre_de(n.ati("id")) == Some(t) && M::case_port(&g.geo, n.ati("id")).is_some());
+        let guerre = R::COLONIES.iter().any(|&(c, m)| {
+            m == code && R::theatre_du_pays(c) == Some(t) && g.factions.has(c) && g.factions.at(c).atb("alive")
+                && g.factions.at(c).at("overlord") == code && g.factions.keys().iter().any(|x| g.at_war(c, x.s()))
+        });
+        if port || guerre {
+            continue;
+        }
+        if !M::ordre(g, code, &f.at("id"), &dict! {"ordre" => "route", "route" => format!("{t}-{chez}")}).0 {
+            ai.cool.set(tup!["retour", t], g.t + OUBLI);
+        }
+    }
 }
 
 fn mes_flottes(g: &Game, code: &str) -> Vec<Val> {
@@ -157,6 +189,16 @@ fn route_de(g: &Game, camp: &str, t: Option<&'static str>) -> Option<(i64, i64)>
     None
 }
 
+/// Où un corsaire va piller ce camp dans le théâtre t : une de ses routes, sinon un comptoir où il a des marchands ; ou None.
+fn proie(g: &Game, camp: &str, t: Option<&'static str>) -> Option<(i64, i64)> {
+    route_de(g, camp, t).or_else(|| {
+        let flottes = |cp: &Val| cp.at("navires").iter().any(|m| m.at("owner") == camp);
+        g.commerce.get_or("comptoirs", list![]).iter()
+            .find(|cp| t == Some(cp.ats("theatre").as_str()) && flottes(cp))
+            .map(|cp| (cp.ati("x"), cp.ati("y")))
+    })
+}
+
 /// Les corsaires : la course finit à la guerre, quand la relation remonte ou au bout de six mois ; en course, la flotte
 /// va sur une route de la cible. Rarement, un camp en paix avec tous arme une flotte libre contre son pire rival.
 fn corsaires(g: &mut Game, ai: &mut AI, code: &str, rng: &mut Random) {
@@ -172,9 +214,9 @@ fn corsaires(g: &mut Game, ai: &mut AI, code: &str, rng: &mut Random) {
             f.pop("jusqua");
             continue;
         }
-        if !f.atb("chemin") && C::coupure_par(g, &f).is_none() {
+        if !f.atb("chemin") && C::coupure_par(g, &f).is_none() && C::comptoir_pille(g, &f).is_none() {
             let t = g.geo.theatre_case(f.atf("x") + 0.5, f.atf("y") + 0.5);
-            if let Some((x, y)) = route_de(g, &cible, t) {
+            if let Some((x, y)) = proie(g, &cible, t) {
                 M::deplacer(g, code, &f.at("id"), &Val::None, &Val::from(x as f64 + 0.5), &Val::from(y as f64 + 0.5));
             }
         }
@@ -195,7 +237,7 @@ fn corsaires(g: &mut Game, ai: &mut AI, code: &str, rng: &mut Random) {
         if o == code || !of.atb("alive") || r >= -25.0 || truce.has(&o) || g.friendly(code, o.s()) {
             continue;
         }
-        if let Some(m) = route_de(g, o.s(), t) {
+        if let Some(m) = proie(g, o.s(), t) {
             rivaux.push((r, o.string(), m));
         }
     }

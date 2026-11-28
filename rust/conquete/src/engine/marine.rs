@@ -205,7 +205,8 @@ pub fn chemin_mer(geo: &GeoMap, de: (i64, i64), vers: (i64, i64)) -> Option<Vec<
         cout[s] = 0;
         marque[s] = num;
         tas.push(h(s), s as u32);
-        let mut vus = 0;
+        // (pas de plafond de cases parcourues : l'étendue d'eau de l'arrivée est celle du départ, la recherche finit par la
+        // trouver ; un très long trajet, des Antilles à Québec, passait les 400 000 cases et la route commerciale manquait)
         while let Some((f, c)) = tas.pop() {
             let c = c as usize;
             if c == but {
@@ -217,10 +218,6 @@ pub fn chemin_mer(geo: &GeoMap, de: (i64, i64), vers: (i64, i64)) -> Option<Vec<
                 }
                 out.reverse();
                 return Some(out);
-            }
-            vus += 1;
-            if vus > 400_000 {
-                return None;
             }
             if f != cout[c] + h(c) {
                 // (case déjà sortie par un meilleur chemin : l'heuristique est cohérente, ses voisins n'y gagneraient rien)
