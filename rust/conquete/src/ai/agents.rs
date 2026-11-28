@@ -4,7 +4,9 @@
 //! l'agent se tient, sinon l'envoie vers sa cible : espion vers la place forte ennemie que ses armées convoitent (ce que
 //! faisait l'ancienne `espionage`), prêtre vers la place la plus agitée, gentilhomme vers une université, diplomate vers
 //! la capitale d'un allié ou d'un voisin en paix. Léger : une recherche de chemin au plus par agent et par coup d'œil,
-//! et les agents en poste n'en bougent plus.
+//! et les agents en poste n'en bougent plus, sauf le gentilhomme en poste à l'université qui provoque en duel un
+//! gentilhomme étranger venu la piller. Défense des universités : un agent étranger vu dans une de nos villes à collège
+//! y attire nos prêtres (dénoncer) et nos gentilshommes (duel), et fait former un prêtre.
 
 use super::{AI, VALUE};
 use crate::engine::agents as AG;
@@ -25,23 +27,50 @@ pub fn jouer(g: &mut Game, ai: &mut AI) {
     ai.agents_clock = g.t + PAS;
     let code = ai.code.clone();
     let wars = ai.wars(g);
-    recruter(g, &code, wars.truthy());
+    let intrus = intrus(g, &code);
+    recruter(g, &code, wars.truthy(), !intrus.is_empty());
     for a in AG::agents_de(g, &code) {
-        if g.agents.has(a.at("id")) && !a.atb("chemin") && !a.get("mission").is_dict() {
-            agir(g, ai, &code, &a, &wars);
+        if !g.agents.has(a.at("id")) || a.atb("chemin") {
+            continue;
+        }
+        if !a.get("mission").is_dict() {
+            agir(g, ai, &code, &a, &wars, &intrus);
+        } else if a.at("mission").at_is("type", "universite") && intrus.contains(&a.at("mission").ati("cible")) {
+            // le gentilhomme en poste provoque l'intrus ; il reprendra son poste au prochain coup d'œil
+            let duel = AG::possibles(g, &a).into_iter().find(|(m, _, ch)| m == "duel" && *ch >= 0.4);
+            if let Some((_, c, _)) = duel {
+                AG::ordonner(g, &code, &a.at("id"), &Val::from("duel"), &c);
+            }
         }
     }
 }
 
+/// Nos villes à collège (ou mieux) où se tient un agent étranger que nous voyons (diplomates et alliés exceptés) : on y
+/// vient voler nos découvertes.
+fn intrus(g: &Game, code: &str) -> Vec<i64> {
+    let mut l: Vec<i64> = vec![];
+    for b in g.agents.values() {
+        let (o, ici) = (b.ats("owner"), b.get("at_node"));
+        if o == code || b.at_is("type", "diplomate") || ici.is_none() || g.friendly(code, &o) || l.contains(&ici.i()) {
+            continue;
+        }
+        let n = g.nodes.at(&ici);
+        if n.at_is("owner", code) && CT::niveau(&n, "universite") >= 1 && (!b.getb("cache") || AG::detecte(g, &b, code)) {
+            l.push(ici.i());
+        }
+    }
+    l
+}
+
 /// Un agent de plus, s'il y a de quoi le payer en gardant une réserve.
-fn recruter(g: &mut Game, code: &str, guerre: bool) {
+fn recruter(g: &mut Game, code: &str, guerre: bool, intrus: bool) {
     let livres = g.factions.at(code).at("res").atf("livres");
     let agitee = g.owned_nodes(code).iter().any(|n| n.atf("stab") < 0.55);
     let mut ordre = vec![];
     if guerre {
         ordre.push("espion");
     }
-    if agitee {
+    if agitee || intrus {
         ordre.push("pretre");
     }
     ordre.extend(["gentilhomme", "diplomate", "espion"]);
@@ -58,7 +87,7 @@ fn recruter(g: &mut Game, code: &str, guerre: bool) {
 }
 
 /// La meilleure mission là où il est, sinon la route vers sa cible.
-fn agir(g: &mut Game, ai: &mut AI, code: &str, a: &Val, wars: &Val) {
+fn agir(g: &mut Game, ai: &mut AI, code: &str, a: &Val, wars: &Val, intrus: &[i64]) {
     let typ = a.ats("type");
     let poss = AG::possibles(g, a);
     let prefs: &[(&str, f64)] = match typ.as_str() {
@@ -85,7 +114,10 @@ fn agir(g: &mut Game, ai: &mut AI, code: &str, a: &Val, wars: &Val) {
     }
     // une cible injoignable (une autre partie du monde) n'est pas recherchée de nouveau avant OUBLI jours
     let oubli = |ai: &AI, nid: i64| Val::from(g.t) < ai.cool.get_or(tup!["agent", a.at("id"), nid], -1);
-    let Some(nid) = cible(g, code, a, wars).into_iter().find(|&n| !oubli(ai, n)) else { return };
+    // (défense des universités) prêtres et gentilshommes vont d'abord où rôde un agent étranger
+    let mut l = if matches!(typ.as_str(), "pretre" | "gentilhomme") { intrus.to_vec() } else { vec![] };
+    l.extend(cible(g, code, a, wars));
+    let Some(nid) = l.into_iter().find(|&n| !oubli(ai, n)) else { return };
     if a.get("at_node") != nid && !AG::aller(g, a, nid).0 {
         ai.cool.set(tup!["agent", a.at("id"), nid], g.t + OUBLI);
     }

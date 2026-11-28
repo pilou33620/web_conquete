@@ -1,8 +1,8 @@
 2 parties depuis 1700, 1 ans, graines 3 à 4
 graine  fin                 guerres  durée  écart  vivants  techs  trésor  hommes  rails  places / erreur
-     3  1er mars 1701             0    0.0     24        5    0.0   10530    3949      0  24:43 33:30 40:54 47:53 64:43
-     4  1er mars 1701             0    0.0     36        5    0.0    8373    3664      0  24:60 33:24 40:48 47:46 64:45
-moyenne                         0.0    0.0   30.0      5.0    0.0  9451.5  3806.5    0.0  erreurs : 0
+     3  1er mars 1701             0    0.0     24        5    0.0   10525    3924      0  24:44 33:30 40:54 47:52 64:43
+     4  1er mars 1701             0    0.0     34        5    0.0    8463    3665      0  24:59 33:25 40:47 47:47 64:45
+moyenne                         0.0    0.0   29.0      5.0    0.0  9494.0  3794.5    0.0  erreurs : 0
 mois de banqueroute / de famine (tous camps) : 0 / 0
 batailles : 35 ; par situation (nombre, assaillant vainqueur, vaincu qui décroche, pertes moyennes assaillant / défenseur) :
   campagne       8   88 %    0 %      13 / 29

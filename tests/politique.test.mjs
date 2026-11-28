@@ -25,6 +25,7 @@ const P = {
     peuple: { mecontentement: 85, impot: 0.8, cible: 61, mois: 3, etat: 'revolution', raisons: [{ texte: 'Injustice fiscale', valeur: 9 }] },
   },
   seuils: { agitation: 55, emeute: 70, revolution: 80, mois: 4 },
+  impots: { impot: 70, injustice: 15, cadastre: 1 },
 };
 function fausseUi() {
   const ui = {
@@ -54,6 +55,10 @@ test('effet attendu d’un impôt de classe : rendement et mécontentement visé
   assert.equal(Math.round(e.cibles.peuple * 10) / 10, Math.round((61 - 36.4 - 6) * 10) / 10);
   assert.equal(e.cibles.noblesse, 10, 'la noblesse ne bouge pas');
   assert.equal(estimeImpot(P, REGIMES.absolue, 'noblesse', 0).cibles.noblesse, 0, 'borné à 0');
+  // le cadastre (chiffres du moteur) adoucit la part des impôts au-delà de 0,5 : de 0,8 à 0,4, la baisse est moindre
+  const c = estimeImpot({ ...P, impots: { ...P.impots, cadastre: 0.6 } }, REGIMES.absolue, 'peuple', 0.4);
+  // 0,3 × 91 × 0,6 = 16,38 ôtés, −0,1 × 91 = −9,1 ajoutés, injustice −6
+  assert.equal(Math.round(c.cibles.peuple * 100) / 100, Math.round((61 - 16.38 - 9.1 - 6) * 100) / 100);
 });
 
 test('le camp rebelle prend place parmi les camps : nom, couleur, capitale ; l’en-tête suit le joueur', () => {

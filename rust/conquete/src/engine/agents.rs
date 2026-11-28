@@ -634,10 +634,12 @@ fn reussir(g: &mut Game, a: &Val, mi: &str, cible: &Val, camp: Option<&str>) -> 
                 let b = g.agents.pop(cible);
                 format!("{} ({}) a été assassiné près de {name}.", b.at("nom"), R::AGENTS().at(b.at("type")).ats("nom").to_lowercase())
             } else {
+                // (pas Game::tuer_general, qui écrit « tombé au combat » : un autre chef prend la tête de l'armée)
                 let ar = g.armies.at(cible);
-                let t = format!("Le {} a été assassiné.", Game::gen_title(&ar.at("gen")).to_lowercase());
-                g.tuer_general(&ar);
-                t
+                let titre = Game::gen_title(&ar.at("gen")).to_lowercase();
+                let suivant = g.prendre_general(&ar.ats("owner"));
+                ar.set("gen", suivant);
+                format!("Le {titre} a été assassiné ; le {} prend la tête de la {}.", Game::gen_title(&ar.at("gen")).to_lowercase(), ar.at("name"))
             };
             journal(g, &t, true);
             t

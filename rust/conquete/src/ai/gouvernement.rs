@@ -1532,6 +1532,18 @@ impl AI {
                     self.propose(g, &o, "alliance", 0, &Val::None, &Val::None);
                 }
             }
+            // (SPEC-POLITIQUE, module 6) entre IA : une technologie ou une place à échanger avec un voisin, un allié ou un
+            // partenaire commercial (chaque paire regardée tous les ECHANGE_JOURS jours ; un accord proposé au plus par période)
+            if o != g.player && st != "guerre" && rel >= 0.0 && !of.atb("overlord")
+                && Val::from(g.t) >= self.cool.get_or("echange", -1) && Val::from(g.t) >= self.cool.get_or(tup![&o, "echange"], -1)
+                && (st == "alliance" || f.at("trade").has(&o) || D::borders(g, &code, &o))
+            {
+                self.cool.set(tup![&o, "echange"], g.t + R::ECHANGE_JOURS);
+                if let Some(cl) = D::echange_tech(g, &code, &o).or_else(|| D::rachat_region(g, &code, &o)) {
+                    self.cool.set("echange", g.t + R::ECHANGE_JOURS);
+                    D::proposer(g, &code, &Val::from(&o), &cl);
+                }
+            }
             // échange de ressources avec le joueur de temps en temps
             if o == g.player && st != "guerre" && rel > 10.0 && self.rng.random() < 0.12 {
                 let r = f.at("res");

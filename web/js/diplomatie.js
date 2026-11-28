@@ -1,6 +1,9 @@
 // La diplomatie profonde côté page (SPEC-POLITIQUE, module 6 ; page P10) : fiche d'un camp (caractère, attitude et ses
 // raisons, régime, relations, puissance, diplomate en ambassade), proposition composée (« Vous donnez / Vous recevez »)
-// et contre-proposition, ultimatum, appel aux armes, propositions reçues de ces sortes, protectorats.
+// et contre-proposition, avec l'accueil probable estimé par le moteur avant l'envoi (commande « estimer »), ultimatum, appel
+// aux armes, propositions reçues de ces sortes (et leur échéance), protectorats et tributs. La vue donne pour chaque camp
+// ses alliances (allies), le tribut de protectorat qu'il verse (tribut, par jour), les tributs promis (tributs) et, pour
+// les autres camps, leurs technologies (technologies).
 // Branché par ui.js : fenêtre « negocier » (html), actions « dp-… » (action), clic d'une place sur la carte (tap),
 // propositions reçues (recueHtml), fiche dans les cartes de la fenêtre Diplomatie (ficheHtml, boutonsHtml).
 import { esc } from './battle/formes.js';
@@ -8,6 +11,10 @@ import { coat } from './icons.js';
 
 const fmt = n => (Math.round(n) || 0).toLocaleString('fr-FR').replace(/^-/, '−');
 const signe = n => (Math.round(n) > 0 ? '+' : '') + fmt(n);
+const fmt1 = n => (Math.round((n || 0) * 10) / 10).toLocaleString('fr-FR');
+
+// l'échéance d'une proposition reçue (tn : tours qui restent, vue du moteur)
+export const echeance = tn => tn == null ? '' : tn <= 1 ? 'Répondez avant la fin du tour.' : `Répondez d’ici ${tn} tours.`;
 
 // la couleur d'une attitude (−100 à +100) : rouge, gris, vert (comme .relbar)
 export function couleurAttitude(v) {
@@ -63,15 +70,34 @@ export class Diplomatie {
     const reg = f.politique?.regime && this.R.regimes?.[f.politique.regime];
     if (reg) h += `<div class="small">Régime : <span title="${esc(reg.desc || '')}">${esc(reg.label)}</span></div>`;
     const me = this.st.me.code, moi = this.moi();
-    if (f.over && f.over !== me) h += `<div class="small">Protectorat ${esc(deNom(this.nom(f.over)))} : on traite avec son protecteur.</div>`;
+    const allies = (f.allies || []).filter(a => a !== me);
+    if (!complet && allies.length) h += `<div class="small">Allié ${allies.map(a => esc(deNom(this.nom(a)))).join(', ')}.</div>`;   // (fiche complète : une pastille)
+    if (f.over && f.over !== me) h += `<div class="small">Protectorat ${esc(deNom(this.nom(f.over)))} : on traite avec son protecteur${f.tribut != null ? ` et lui verse ${esc(this.parTour(f.tribut))}` : ''}.</div>`;
     if (moi?.over === f.code) h += '<div class="small">Votre protecteur : il parle pour vous à l’étranger.</div>';
     const dip = this.diplomateChez(f.code);
     if (this.st.agents) h += `<div class="small">${dip ? `Votre diplomate ${esc(dip.nom || '')} est en ambassade à ${esc(this.place(dip.mission.cible))} : il facilite les accords.` : '<span class="muted">Aucun de vos diplomates à sa cour.</span>'}</div>`;
     if (complet) {
       const k = moi.power ? f.power / moi.power : 0;
+      h += this.tributsHtml(f) + this.techsConnuesHtml(f);
       h = `<div class="row">${this.chipsHtml(f)}</div>${h}<div class="small">Puissance estimée ${fmt(f.power)} (vous ${fmt(moi.power)}${k ? `, ${k > 0.9 && k < 1.1 ? 'à peu près la vôtre' : k >= 1 ? `${(Math.round(k * 10) / 10).toLocaleString('fr-FR')} fois la vôtre` : `${Math.round(k * 100)} % de la vôtre`}` : ''}), ${f.nodes} villes et villages, ${f.techs} technologies.</div>`;
     }
     return `<div class="dp-fiche">${h}</div>`;
+  }
+  // des livres par jour (vue du moteur) dites par tour ou par jour, comme le reste de la page
+  parTour(v) { return this.ui.per ? `${fmt1(this.ui.per(v))} livres ${this.ui.perU}` : `${fmt1(v)} livres /j`; }
+  // les tributs promis entre ce camp et vous (factions[i].tributs : {a, montant, reste})
+  tributsHtml(f) {
+    const me = this.st.me.code, moi = this.moi();
+    const l = [...(f.tributs || []).filter(t => t.a === me).map(t => `Il vous verse un tribut de ${fmt(t.montant)} livres par tour (encore ${t.reste} tours).`),
+      ...(moi?.tributs || []).filter(t => t.a === f.code).map(t => `Vous lui versez un tribut de ${fmt(t.montant)} livres par tour (encore ${t.reste} tours).`)];
+    return l.map(t => `<div class="small">${esc(t)}</div>`).join('');
+  }
+  // les technologies qu'il connaît et pas vous (vue du moteur : factions[i].technologies)
+  techsConnuesHtml(f) {
+    if (!f.technologies) return '';
+    const mine = new Set(this.st.me.techs), nom = id => this.R.techs.find(t => t.id === id)?.name || id;
+    const l = f.technologies.filter(t => !mine.has(t)).map(nom).sort((a, b) => a.localeCompare(b, 'fr'));
+    return `<div class="small">${l.length ? `Il connaît ${l.length} technologie${l.length > 1 ? 's' : ''} que vous n’avez pas : ${esc(l.join(', '))}.` : 'Il ne connaît aucune technologie que vous n’ayez.'}</div>`;
   }
   // l'un de vos diplomates en ambassade chez ce camp (SPEC-POLITIQUE, module 4 : vue agents, mission ambassade)
   diplomateChez(code) {
@@ -89,6 +115,8 @@ export class Diplomatie {
     if (f.cb) c.push('<span class="chip war" title="Lui déclarer la guerre ne fâcherait personne">Casus belli</span>');
     const wars = (f.wars || []).filter(w => w !== me);
     if (wars.length) c.push(`<span class="chip war">En guerre contre ${wars.map(w => esc(this.nom(w))).join(', ')}</span>`);
+    const allies = (f.allies || []).filter(a => a !== me);
+    if (allies.length) c.push(`<span class="chip ally">Allié ${allies.map(a => esc(deNom(this.nom(a)))).join(', ')}</span>`);
     return c.join('');
   }
   // les boutons de la carte d'un camp (fenêtre Diplomatie) vers la fenêtre « negocier »
@@ -99,7 +127,7 @@ export class Diplomatie {
     return `<div class="btns">${b('proposer', 'Négocier un accord…')}${f.st !== 'guerre' ? b('ultimatum', 'Ultimatum…') : ''}${f.st === 'alliance' ? b('appel', 'Appel aux armes…') : ''}</div>`;
   }
   // de quoi refaire la fenêtre Diplomatie quand l'attitude ou le caractère change
-  sig() { return this.st.factions.map(f => [f.attitude?.valeur, f.caractere, f.politique?.regime, f.over]); }
+  sig() { return this.st.factions.map(f => [f.attitude?.valeur, f.caractere, f.politique?.regime, f.over, f.allies, f.tribut, f.tributs]); }
 
   // les propositions reçues en haut de la fenêtre Diplomatie (la liste flottante s'efface alors : body.modal-diplo)
   recuesHtml() {
@@ -111,9 +139,9 @@ export class Diplomatie {
   protectoratsHtml() {
     const me = this.st.me.code, moi = this.moi();
     const miens = this.st.factions.filter(f => f.alive && f.over === me);
-    let h = miens.map(f => `<div class="row"><span class="small"><b>${esc(this.nom(f.code))}</b>, votre protectorat, vous verse un tribut (15 % de ses livres) et suit vos guerres.</span>
+    let h = miens.map(f => `<div class="row"><span class="small"><b>${esc(this.nom(f.code))}</b>, votre protectorat, vous verse un tribut (15 % de ses livres${f.tribut != null ? `, ${esc(this.parTour(f.tribut))}` : ''}) et suit vos guerres.</span>
       <button class="btn" data-act="dp-liberer" data-c="${f.code}">Accorder l’indépendance</button></div>`).join('');
-    if (moi?.over) h += `<div class="row"><span class="small">Vous êtes un protectorat ${esc(deNom(this.nom(moi.over)))} : vous lui versez un tribut (15 % de vos livres), suivez ses guerres, et il mène votre diplomatie.</span>
+    if (moi?.over) h += `<div class="row"><span class="small">Vous êtes un protectorat ${esc(deNom(this.nom(moi.over)))} : vous lui versez un tribut (15 % de vos livres${moi.tribut != null ? `, ${esc(this.parTour(moi.tribut))}` : ''}), suivez ses guerres, et il mène votre diplomatie.</span>
       <button class="btn" data-act="dp-independance" data-c="${moi.over}">Demander l’indépendance…</button></div>`;
     return h ? `<div class="dp-protect"><b>Protectorats</b>${h}</div>` : '';
   }
@@ -140,8 +168,9 @@ export class Diplomatie {
       corps = `<p>Contre <b>${esc(this.nom(p.contre))}</b>.</p><p class="small">Accepter : vous entrez en guerre contre ${esc(this.nom(p.contre))}. Refuser : il s’en souviendra longtemps et votre alliance peut se rompre.</p>`;
       btns = bt(1, 'Entrer en guerre', 'primary') + bt(0, 'Refuser');
     }
+    const ech = echeance(p.tn);
     return `<div class="sheet proposal dp-recue dp-${p.action}" style="border-left-color:${p.action === 'ultimatum' ? '#c8322c' : f.color}"><div class="pt">${nf} ${titre}</div>
-      ${corps}<div class="btns">${btns}</div></div>`;
+      ${corps}${ech ? `<p class="small muted dp-echeance">${ech}</p>` : ''}<div class="btns">${btns}</div></div>`;
   }
   clausesHtml({ recoit, donne }) {
     const l = cl => cl.length ? `<ul>${cl.map(c => `<li>${esc(c.texte || c.type)}</li>`).join('')}</ul>` : '<p class="muted small">rien</p>';
@@ -159,7 +188,7 @@ export class Diplomatie {
 
   // ------------------------------------------------------------------ fenêtre « negocier »
   ouvrir(code, onglet = 'proposer') {
-    if (code !== this.cible) { this.prop = { donner: [], recevoir: [] }; this.reponse = null; this.ult = { type: 'tribut', montant: 50, tours: 12 }; }
+    if (code !== this.cible) { this.prop = { donner: [], recevoir: [] }; this.reponse = null; this.estime = null; this.ult = { type: 'tribut', montant: 50, tours: 12 }; }
     this.cible = code;
     this.onglet = onglet;
     this.ui.openModal('negocier');
@@ -175,7 +204,7 @@ export class Diplomatie {
       <h2 class="m-title" id="m-title"><span class="dp-coat">${coat(R.color, f.code)}</span>${esc(R.name)}</h2>${this.ficheHtml(f, true)}
       <div class="tabs" role="tablist">${tabs}</div>${corps}`;
     const contres = this.st.proposals.filter(p => p.frm === f.code).map(p => p.id);
-    return [html, JSON.stringify([f, this.onglet, this.prop, this.ult, this.reponse, contres, this.st.me.techs.length, this.diplomateChez(f.code)?.id])];
+    return [html, JSON.stringify([f, this.onglet, this.prop, this.ult, this.reponse, contres, this.st.me.techs.length, this.diplomateChez(f.code)?.id, this.estime?.msg])];
   }
 
   // les places qu'un camp peut céder (pas son chef-lieu), triées par nom
@@ -183,11 +212,12 @@ export class Diplomatie {
     return this.st.nodes.filter(n => n && n.o === code && !(this.ui.md.nodes[n.id]?.type === 'capitale' && this.ui.md.nodes[n.id]?.dept === code))
       .map(n => n.id).sort((a, b) => this.place(a).localeCompare(this.place(b), 'fr'));
   }
-  // shortcut: la vue ne dit pas quelles technologies ont les autres camps ; on propose les nôtres (donner) et celles dont
-  // nous avons les prérequis (recevoir), le moteur refuse le reste ; à revoir si la vue donne un jour leurs listes
+  // les technologies d'une clause : donner, les nôtres qu'il n'a pas et dont il a les prérequis ; recevoir, les siennes
+  // que nous n'avons pas et dont nous avons les prérequis (vue : factions[i].technologies)
   techs(cote) {
-    const mine = new Set(this.st.me.techs);
-    return this.R.techs.filter(t => cote === 'donner' ? mine.has(t.id) : !mine.has(t.id) && (t.req || []).every(q => mine.has(q)))
+    const mine = new Set(this.st.me.techs), siennes = new Set(this.fac(this.cible)?.technologies || []);
+    const [de, pour] = cote === 'donner' ? [mine, siennes] : [siennes, mine];
+    return this.R.techs.filter(t => de.has(t.id) && !pour.has(t.id) && (t.req || []).every(q => pour.has(q)))
       .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   }
   // les clauses qu'un côté peut ajouter, selon la situation (le moteur revérifie tout)
@@ -225,16 +255,18 @@ export class Diplomatie {
   proposerHtml(f) {
     const col = (cote, titre) => {
       const l = this.prop[cote], pris = new Set(l.map(c => c.type));
-      const plus = this.typesPossibles(f, cote).filter(t => t === 'region' || t === 'technologie' || !pris.has(t))
+      // (une région, une technologie : seulement s'il y en a une à céder)
+      const reste = t => t === 'region' ? this.places(cote === 'donner' ? this.st.me.code : f.code).length : this.techs(cote).length;
+      const plus = this.typesPossibles(f, cote).filter(t => t === 'region' || t === 'technologie' ? reste(t) > 0 : !pris.has(t))
         .map(t => `<button class="btn dp-plus" data-act="dp-ajouter" data-cote="${cote}" data-v="${t}" title="${esc(this.R.CLAUSES[t].desc)}">+ ${esc(this.R.CLAUSES[t].nom)}</button>`).join('');
       return `<div class="dp-col"><h3>${titre}</h3>${l.map((c, i) => this.clauseHtml(f, cote, c, i)).join('') || '<p class="muted small">Aucune clause.</p>'}<div class="dp-palette">${plus}</div></div>`;
     };
     const vide = !this.prop.donner.length && !this.prop.recevoir.length;
     const rep = this.reponse?.cible === f.code ? `<p class="dp-rep ${this.reponse.ok ? 'ok' : 'non'}">${esc(this.reponse.msg)}</p>` : '';
-    // (pas d'estimation de l'accueil : le moteur n'en donne pas, rien n'est inventé ici)
     const contres = this.st.proposals.filter(p => p.frm === f.code).map(p => this.ui.proposalHtml(p)).join('');
     return `<p class="small muted">Composez un paquet : ce que vous cédez et ce que vous demandez. Il juge l’accord sur ce qu’il y gagne, son attitude envers vous et son caractère ; s’il refuse, il peut vous faire une contre-proposition.</p>
       <div class="dp-cols">${col('donner', 'Vous donnez')}${col('recevoir', 'Vous recevez')}</div>
+      ${this.estimeHtml()}
       <div class="btns"><button class="btn primary" data-act="dp-proposer" ${vide ? 'disabled' : ''}>Proposer</button><button class="btn" data-act="dp-effacer" ${vide ? 'disabled' : ''}>Tout effacer</button></div>
       ${rep}${contres ? `<div class="dp-contres"><b>Ses propositions en attente</b>${contres}</div>` : ''}`;
   }
@@ -250,9 +282,9 @@ export class Diplomatie {
       champ = `<input class="amount" type="number" min="1" step="10" id="dp-u-montant" value="${u.montant}" aria-label="Livres par tour"><span class="small">livres par tour pendant</span>
         <input class="amount" type="number" min="1" max="60" id="dp-u-tours" value="${u.tours}" aria-label="Tours"><span class="small">tours</span>`;
     } else {
-      // (la vue ne dit pas qui est allié de qui chez les autres : le moteur refuse une alliance qui n'existe pas)
-      const l = this.st.factions.filter(x => x.alive && x.code !== f.code && x.code !== this.st.me.code);
-      champ = `<span class="small">son alliance avec</span><select class="amount" id="dp-u-allie" aria-label="Allié">${l.map(x => `<option value="${x.code}" ${x.code === u.allie ? 'selected' : ''}>${esc(this.nom(x.code))}</option>`).join('')}</select>`;
+      const l = (f.allies || []).filter(c => c !== this.st.me.code).map(c => this.fac(c)).filter(x => x?.alive);
+      if (!u.allie || !l.some(x => x.code === u.allie)) u.allie = l[0]?.code;
+      champ = !l.length ? '<span class="muted">Il n’a pas d’autre allié que vous.</span>' : `<span class="small">son alliance avec</span><select class="amount" id="dp-u-allie" aria-label="Allié">${l.map(x => `<option value="${x.code}" ${x.code === u.allie ? 'selected' : ''}>${esc(this.nom(x.code))}</option>`).join('')}</select>`;
     }
     return `<p class="small muted">Exigez sous menace de guerre. Il cède s’il vous craint assez ; sinon il refuse.</p>
       <div class="row">${seg}</div><div class="row">${champ}</div>
@@ -266,6 +298,34 @@ export class Diplomatie {
     return `<p class="small muted">Votre allié répond selon son attitude envers vous et sa fidélité. S’il refuse, vous vous en souviendrez, et l’alliance peut en souffrir.</p>
       <div class="row"><span class="small">Contre</span><select class="amount" id="dp-a-contre" aria-label="Ennemi">${ennemis.map(w => `<option value="${w}">${esc(this.nom(w))}</option>`).join('')}</select>
       <button class="btn primary" data-act="dp-appel">Appeler aux armes</button></div>`;
+  }
+
+  // ------------------------------------------------------------------ accueil estimé (avant « Proposer »)
+  // les clauses du paquet, telles que le moteur les lit
+  clauses() {
+    const C = this.R.CLAUSES;
+    return { donner: this.prop.donner.map(c => clausePourMoteur(c, C)), recevoir: this.prop.recevoir.map(c => clausePourMoteur(c, C)) };
+  }
+  cleEstime() { return JSON.stringify([this.cible, this.clauses()]); }
+  // la ligne de l'accueil probable (vide sans clause, ou quand le paquet a changé depuis l'estimation)
+  estimeHtml() {
+    const e = this.estime, vide = !this.prop.donner.length && !this.prop.recevoir.length;
+    const cls = !e || e.attente ? '' : !e.ok ? 'non' : e.accepte ? 'ok' : 'non';
+    const txt = vide || !e || e.cle !== this.cleEstime() ? '' : e.attente ? 'Il pèse votre proposition…' : e.msg;
+    return `<p class="dp-estime ${cls}" id="dp-estime" aria-live="polite">${txt ? `<span class="lab">Accueil probable :</span> ${esc(txt)}` : ''}</p>`;
+  }
+  // demande au moteur l'accueil du paquet (sans rien envoyer) ; la ligne se met à jour seule
+  async estimer() {
+    this.lire();
+    const vide = !this.prop.donner.length && !this.prop.recevoir.length, cle = this.cleEstime();
+    if (vide || !this.cible || this.estime?.cle === cle) return;
+    this.estime = { cle, attente: true };
+    let r;
+    try { r = await this.ui.api.post('/api/cmd', { cmd: 'diplo', sub: 'estimer', cible: this.cible, clauses: this.clauses() }); } catch (e) { r = { ok: false, msg: 'Serveur injoignable.' }; }
+    if (this.estime?.cle !== cle) return;   // (le paquet a changé entre-temps : une autre estimation suit)
+    this.estime = { cle, ok: !!r?.ok, accepte: !!r?.accepte, msg: r?.msg || '' };
+    const el = document.getElementById('dp-estime');
+    if (el) el.outerHTML = this.estimeHtml();
   }
 
   // ------------------------------------------------------------------ actions
@@ -282,7 +342,10 @@ export class Diplomatie {
   // la fenêtre se refait depuis l'état (lire) : ui.renderModal ne doit pas y remettre les anciennes saisies, dont les
   // identifiants ont pu glisser (une clause retirée, une place touchée sur la carte)
   oublier() { this.ui.$('modal').firstElementChild?.querySelectorAll('[id^="dp-"]').forEach(e => e.removeAttribute('id')); }
-  refaire() { this.oublier(); this.ui.modalSig = ''; this.ui.renderModal(true); }
+  refaire() {
+    this.oublier(); this.ui.modalSig = ''; this.ui.renderModal(true);
+    if (this.ui.modal === 'negocier' && this.onglet === 'proposer') this.estimer();
+  }
   async envoyer(body) {
     const r = await this.ui.cmd({ cmd: 'diplo', cible: this.cible, ...body });
     this.refaire();
@@ -313,8 +376,9 @@ export class Diplomatie {
         this.ui.toast(`Touchez une place ${d.cote === 'donner' ? 'à vous' : deNom(this.nom(this.cible))}.`);
         break;
       case 'dp-proposer': {
-        const C = this.R.CLAUSES, clauses = { donner: this.prop.donner.map(c => clausePourMoteur(c, C)), recevoir: this.prop.recevoir.map(c => clausePourMoteur(c, C)) };
+        const clauses = this.clauses();
         this.reponse = null;
+        this.estime = null;
         const r = await this.envoyer({ sub: 'proposer', clauses });
         this.reponse = { cible: this.cible, ok: !!r.ok, msg: r.msg || '' };
         if (r.ok) this.prop = { donner: [], recevoir: [] };
@@ -324,7 +388,7 @@ export class Diplomatie {
       case 'dp-ult-type': this.ult.type = d.v; this.refaire(); break;
       case 'dp-ultimatum': {
         const u = this.ult, e = u.type === 'region' ? { type: 'region', node: u.node } : u.type === 'tribut' ? { type: 'tribut', montant: u.montant, tours: u.tours } : { type: 'rompre', allie: u.allie };
-        if (e.node == null && u.type === 'region') break;
+        if ((e.node == null && u.type === 'region') || (u.type === 'rompre' && !u.allie)) break;
         if (!confirm(`Adresser un ultimatum à ${this.nom(this.cible)} : ${this.texteExigence(e).replace('votre alliance', 'son alliance')} ?`)) break;
         this.envoyer({ sub: 'ultimatum', exigence: e });
         break;

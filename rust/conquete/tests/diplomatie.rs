@@ -293,3 +293,92 @@ fn sauvegarde_et_rechargement() {
     let r = V::from_dict(geo, &d).unwrap();
     assert_eq!(r.factions.at("33").at("tributs").at(0).ati("montant"), 20);
 }
+
+#[test]
+fn l_accueil_s_estime_sans_rien_changer() {
+    let geo = carte();
+    let mut g = partie(&geo, 3);
+    let f = g.factions.at("33");
+    f.at("res").set("livres", 100000);
+    let avant = json::dumps(&V::to_dict(&mut g));
+    // de l'argent pour ses cartes : il accepterait ; une région pour rien : il refuserait, avec une contre-proposition
+    let bon = dict! {"donner" => list![dict! {"type" => "argent", "montant" => 3000}], "recevoir" => list![dict! {"type" => "cartes"}]};
+    let e = D::estimer(&g, "33", &Val::from("24"), &bon);
+    assert!(e.getb("ok") && e.getb("accepte") && e.ati("bilan") > 0, "{e}");
+    assert!(e.ats("msg").starts_with("Il accepterait"), "{e}");
+    let nid = place(&g, "24");
+    let mauvais = dict! {"recevoir" => list![dict! {"type" => "region", "node" => nid}]};
+    let e = D::estimer(&g, "33", &Val::from("24"), &mauvais);
+    assert!(e.getb("ok") && !e.getb("accepte") && e.ati("bilan") < 0, "{e}");
+    assert!(e.ats("msg").contains("perdrait") && e.getb("contre"), "{e}");
+    assert_eq!(json::dumps(&V::to_dict(&mut g)), avant, "l'estimation ne change rien");
+    // l'estimation dit juste : la vraie réponse suit
+    assert_eq!(D::proposer(&mut g, "33", &Val::from("24"), &bon).0, Some(true));
+    // une proposition invalide, un protectorat : refusés comme à l'envoi
+    let e = D::estimer(&g, "33", &Val::from("24"), &dict! {"recevoir" => list![dict! {"type" => "lune"}]});
+    assert!(!e.getb("ok"));
+    D::make_vassal(&mut g, "40", "24");
+    let e = D::estimer(&g, "33", &Val::from("40"), &bon);
+    assert!(!e.getb("ok") && e.ats("msg").contains("protecteur"), "{e}");
+}
+
+#[test]
+fn la_vue_dit_technologies_alliances_tributs_et_echeances() {
+    let geo = carte();
+    let mut g = partie(&geo, 3);
+    D::make_alliance(&mut g, "24", "47");
+    D::make_vassal(&mut g, "40", "64");
+    g.compute_income();
+    g.factions.at("47").set("tributs", list![dict! {"a" => "33", "montant" => 12, "reste" => 5}]);
+    D::proposer(&mut g, "24", &Val::from("33"), &dict! {"donner" => list![dict! {"type" => "cartes"}]});
+    let vue = V::player_state(&mut g, 0);
+    let fac = |c: &str| vue.at("factions").iter().find(|f| f.at("code") == c).unwrap();
+    assert_eq!(json::dumps(&fac("24").at("technologies")), json::dumps(&g.factions.at("24").at("techs")));
+    assert!(fac("24").at("allies").has("47") && fac("47").at("allies").has("24") && !fac("24").at("allies").has("33"));
+    assert!(fac("40").atf("tribut") > 0.0 && !fac("64").has("tribut"), "le tribut que verse un protectorat");
+    assert_eq!(fac("47").at("tributs").at(0).ati("montant"), 12);
+    assert!(!fac("33").has("technologies"), "le joueur a les siennes dans me.techs");
+    let p = vue.at("proposals").at(0);
+    assert!(p.ati("tn") >= 1, "{p}");
+}
+
+/// Une technologie que ni `a` ni `b` ne connaissent, dont les deux ont les prérequis (autre que `sauf`).
+fn tech_nouvelle(g: &Game, a: &str, b: &str, sauf: &str) -> String {
+    let (ta, tb) = (g.factions.at(a).at("techs"), g.factions.at(b).at("techs"));
+    R::TECH().keys().into_iter().map(|t| t.string()).find(|t| {
+        t != sauf && !ta.has(t.as_str()) && !tb.has(t.as_str())
+            && R::TECH().at(t.as_str()).at("req").iter().all(|q| ta.has(&q) && tb.has(&q))
+    }).unwrap()
+}
+
+#[test]
+fn les_ia_echangent_technologies_et_places() {
+    let geo = carte();
+    let mut g = partie(&geo, 3);
+    for (a, b) in [("24", "40"), ("40", "24")] {
+        g.factions.at(a).at("rel").set(b, 40);
+    }
+    // chacun connaît une technologie que l'autre peut apprendre : l'échange se propose et s'accepte
+    let t1 = tech_nouvelle(&g, "24", "40", "");
+    let t2 = tech_nouvelle(&g, "24", "40", &t1);
+    g.factions.at("40").at("techs").push(t1.as_str());
+    g.factions.at("24").at("techs").push(t2.as_str());
+    let cl = D::echange_tech(&g, "24", "40").expect("un échange de technologies");
+    assert_eq!(cl.at("recevoir").at(0).ats("tech"), t1);
+    assert_eq!(cl.at("donner").at(0).ats("tech"), t2);
+    // l'IA le propose d'elle-même à son allié
+    D::make_alliance(&mut g, "24", "40");
+    let mut ai = conquete::ai::AI::new(&g, "24");
+    ai.diplomacy(&mut g);
+    assert!(g.factions.at("24").at("techs").has(t1.as_str()) && g.factions.at("40").at("techs").has(t2.as_str()));
+    // une place de la Dordogne tenue par les Landes : rachetée contre de l'argent
+    let nid = place(&g, "24");
+    g.capture(nid, "40", true);
+    g.factions.at("24").at("res").set("livres", 100000);
+    let cl = D::rachat_region(&g, "24", "40").expect("un rachat");
+    assert_eq!(cl.at("recevoir").at(0).ati("node"), nid);
+    assert!(cl.at("donner").iter().any(|c| c.at_is("type", "argent")));
+    let (ok, msg) = D::proposer(&mut g, "24", &Val::from("40"), &cl);
+    assert_eq!(ok, Some(true), "{msg}");
+    assert!(g.nodes.at(nid).at_is("owner", "24"));
+}

@@ -3,7 +3,8 @@
 // l'alerte d'une révolution (bouton du rail en rouge), le contexte d'une révolution ou d'une guerre civile dans la fenêtre
 // des décisions (un seul chemin : les choix restent ceux de l'événement), les camps rebelles inscrits parmi les camps
 // de la page (nom et couleur), le résumé politique d'un camp étranger.
-// Contrat du moteur : me.politique, factions[i].politique = {regime, noblesse, peuple [, rebelle]}, pending[i].ev
+// Contrat du moteur : me.politique (dont impots : les chiffres de l'estimation d'un impôt ; revolution, gardée pendant
+// la décision de la guerre civile avec le code des rebelles), factions[i].politique = {regime, noblesse, peuple [, rebelle]}, pending[i].ev
 // ('revolution', 'guerre_civile') ; commandes {cmd: "politique", sub: "impot"|"nommer"|"renvoyer"} ; rules.regimes,
 // rules.postes, rules.ministre_traits, rules.classes.
 import { esc, clamp } from './battle/formes.js';
@@ -13,8 +14,6 @@ import { coat } from './icons.js';
 const CLASSES = ['noblesse', 'peuple'];
 const ETAT = { calme: 'Calme', agitation: 'Agitation', emeutes: 'Émeutes', revolution: 'Révolution' };
 const DE = { noblesse: 'de la noblesse', peuple: 'du peuple' };
-// rules.rs POL_IMPOT et POL_INJUSTICE (absents des règles envoyées à la page) : l'estimation de l'effet d'un impôt
-const POL_IMPOT = 70, POL_INJUSTICE = 15;
 const signe = v => (v > 0 ? '+' : v < 0 ? '−' : '') + (Math.round(Math.abs(v) * 10) / 10).toLocaleString('fr-FR');
 // les effets des postes (rules.postes[k].fx, par point de compétence), en clair
 const FX = { order: 'ordre public', livres: 'livres', recrues: 'recrues', port: 'ports et arsenaux', trade: 'commerce', research_speed: 'recherche' };
@@ -22,15 +21,17 @@ const effetPoste = (poste, comp) => [...Object.entries(poste.fx || {}).map(([k, 
   ...(poste.mec ? [`mécontentement des deux classes ${signe(poste.mec * comp)}`] : [])].join(', ').replace(/^./, c => c.toUpperCase());
 const etoiles = n => `<span class="stars" title="Compétence ${n} sur 5">${'★'.repeat(n)}${'☆'.repeat(Math.max(0, 5 - n))}</span>`;
 
-// L'effet attendu d'un impôt de classe (sans le cadastre, qui adoucit les impôts lourds) : le rendement des impôts
-// (comme la fenêtre Production : 0,6 + 0,8 × l'impôt moyen) et la cible du mécontentement de chaque classe.
+// L'effet attendu d'un impôt de classe : le rendement des impôts (comme la fenêtre Production : 0,6 + 0,8 × l'impôt
+// moyen) et la cible du mécontentement de chaque classe, avec les chiffres du moteur (P.impots : points par point d'impôt
+// au-delà de 0,5, injustice fiscale, part des hausses qui reste avec le cadastre).
 // P : me.politique ; reg : rules.regimes[P.regime] ; v : le nouvel impôt de la classe (0 à 1).
 export function estimeImpot(P, reg, classe, v) {
-  const imp = { noblesse: P.classes.noblesse.impot, peuple: P.classes.peuple.impot }, neuf = { ...imp, [classe]: v };
-  const inj = i => Math.max(0, i.peuple - i.noblesse) * POL_INJUSTICE;
+  const K = P.impots, imp = { noblesse: P.classes.noblesse.impot, peuple: P.classes.peuple.impot }, neuf = { ...imp, [classe]: v };
+  const part = (k, i) => { const x = (i[k] - 0.5) * K.impot * (reg?.sensible?.[k] ?? 1); return x > 0 ? x * K.cadastre : x; };
+  const inj = i => Math.max(0, i.peuple - i.noblesse) * K.injustice;
   const cibles = {};
   for (const k of CLASSES) {
-    cibles[k] = clamp(P.classes[k].cible + (neuf[k] - imp[k]) * POL_IMPOT * (reg?.sensible?.[k] ?? 1) + (k === 'peuple' ? inj(neuf) - inj(imp) : 0), 0, 100);
+    cibles[k] = clamp(P.classes[k].cible + part(k, neuf) - part(k, imp) + (k === 'peuple' ? inj(neuf) - inj(imp) : 0), 0, 100);
   }
   return { rendement: 0.6 + 0.8 * (neuf.noblesse + neuf.peuple) / 2, cibles };
 }
@@ -222,7 +223,8 @@ export class Politique {
         <p class="small muted" style="margin:4px 0 0">La chance tient au régime, au ministre de la Justice, aux garnisons de vos places et à la colère de la classe.
         Si la répression échoue, la ${esc(but)} l’emporte${places >= 6 ? ', et une part de vos places et de vos armées passe aux révolutionnaires : c’est la guerre civile' : ''}.</p></div>`;
     }
-    const r = P.rebelles && this.R.factions[P.rebelles], f = P.rebelles && st.factions.find(x => x.code === P.rebelles);
+    const code = P.revolution?.rebelles || P.rebelles;
+    const r = code && this.R.factions[code], f = code && st.factions.find(x => x.code === code);
     if (!r) return '';
     return `<div class="pol-alerte pol-rev"><div class="row">${coat(r.color, '')}<span><b>${esc(r.name)}</b> : ${f?.nodes ?? '?'} places, ${esc(this.regime(f?.politique?.regime).label.toLowerCase())}.</span></div>
       <p class="small" style="margin:4px 0 0">Prendre leur tête : vous jouez désormais ce camp et ${esc(this.R.factions[st.me.code]?.name || '')} passe à une IA. Rester fidèle : la guerre civile se gagne en reprenant leur capitale, ${esc(r.capital || '')}, ou toutes leurs places.</p></div>`;

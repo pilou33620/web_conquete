@@ -11,7 +11,7 @@ import { arbreHtml } from './arbre.js';
 import { startTechs, startRails } from './epoque.js';
 import * as BT from './strategie.js';
 import { Flottes } from './flottes.js';
-import { Diplomatie } from './diplomatie.js';
+import { Diplomatie, echeance } from './diplomatie.js';
 import { Agents } from './agents.js';
 import { Son } from './son.js';
 import { Politique } from './politique.js';
@@ -122,6 +122,7 @@ export class UI {
       if (t.dataset.act === 'slider') this.cmd({ cmd: 'slider', value: t.value / 100 }, false);
       if (t.dataset.act === 'tax') this.cmd({ cmd: 'tax', value: t.value / 100 }, false);
       if (t.dataset.polImpot) this.pol.impot(t);   // (impôt d'une classe, politique.js)
+      if (t.id?.startsWith('dp-c-')) this.diplo.estimer();   // (P10 : un montant, une place, une technologie changés : l'accueil se réestime)
       // douane (panneau Commerce) : hors data-act, que le clic de la page n'empêche pas de cocher
       if (t.dataset.deptSel && t.value) this.pickDept(t.value);
       if (t.dataset.douane) this.cmd({ cmd: t.dataset.douane, value: t.dataset.douane === 'tarif' ? +t.value : t.checked });
@@ -548,6 +549,7 @@ export class UI {
       rows.push(['Solde des troupes', '−' + fmt1(this.per(me.upkeep.livres || 0))]);
       if (me.upkeep.forts) rows.push(['Entretien des remparts', '−' + fmt1(this.per(me.upkeep.forts))]);
       if (me.upkeep.batiments) rows.push(['Entretien des bâtiments', '−' + fmt1(this.per(me.upkeep.batiments))]);
+      if (me.upkeep.agents) rows.push(['Entretien des agents (payé chaque mois)', '−' + fmt1(this.per(me.upkeep.agents))]);   // (SPEC-POLITIQUE, module 4)
       rows.push(['Commerce', '+' + fmt1(this.per(me.trade.livres || 0))]);
     }
     if (r === 'vivres') { rows.push(['Rations des troupes', '−' + fmt1(this.per(me.upkeep.vivres || 0))]); if (me.prisoner_upkeep) rows.push(['Prisonniers détenus', '−' + fmt1(this.per(me.prisoner_upkeep))]); rows.push(['Saison', this.rules.seasons[this.st.season]]); }
@@ -570,7 +572,7 @@ export class UI {
 
   renderProposals() {
     const box = this.$('proposals');
-    const sig = this.st.proposals.map(p => p.id).join(',') + '|' + (this.st.pending || []).map(p => p.id + ':' + p.tn).join(',');
+    const sig = this.st.proposals.map(p => p.id + ':' + p.tn).join(',') + '|' + (this.st.pending || []).map(p => p.id + ':' + p.tn).join(',');
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
     box.innerHTML = (this.st.pending || []).map(p => `<div class="sheet proposal" style="border-left-color:var(--laiton)"><div class="pt">${esc(p.title)}</div>
@@ -589,8 +591,9 @@ export class UI {
     if (p.action === 'alliance') detail = 'Vision partagée et entrée en guerre à vos côtés si vous êtes attaqué.';
     if (p.action === 'mariage') detail = `Relations +25 des deux côtés, alliance plus facile, droit de succession réciproque.${p.amount ? ` Il offre une dot de ${fmt(p.amount)} livres.` : ''}`;
     if (p.action === 'passage') detail = `Sans ce droit, ses armées ne peuvent pas traverser vos terres. Accordé, il vaut un an (révocable dans la fenêtre Diplomatie).${p.amount ? ` Il offre ${fmt(p.amount)} livres.` : ''}`;
+    const ech = echeance(p.tn);   // (P10 : le moteur dit combien de tours restent pour répondre)
     return `<div class="sheet proposal" style="border-left-color:${f.color}"><div class="pt">${esc(f.name)} ${esc(ACTION_LABEL[p.action] || p.action)}</div>
-      <p>${detail}</p><div class="btns"><button class="btn primary" data-act="answer" data-id="${p.id}" data-v="1">Accepter</button>
+      <p>${detail}</p>${ech ? `<p class="small muted">${ech}</p>` : ''}<div class="btns"><button class="btn primary" data-act="answer" data-id="${p.id}" data-v="1">Accepter</button>
       <button class="btn" data-act="answer" data-id="${p.id}" data-v="0">Refuser</button></div></div>`;
   }
 
@@ -1937,6 +1940,7 @@ export class UI {
           <dt>Lassitude de la guerre</dt><dd style="${(me.weary || 0) >= 50 ? 'color:#ff9a85' : ''}">${me.weary || 0} %</dd>
           <dt>Solde des troupes</dt><dd>${fmt1(this.per(me.upkeep.livres || 0))} livres ${this.perU}</dd>
           <dt>Entretien des remparts</dt><dd>${fmt1(this.per(me.upkeep.forts || 0))} livres ${this.perU}</dd>
+          ${me.upkeep.agents ? `<dt>Entretien des agents</dt><dd>${fmt1(this.per(me.upkeep.agents))} livres ${this.perU} <span class="muted small">(payé chaque mois)</span></dd>` : ''}
           <dt>Rations des troupes</dt><dd>${fmt1(this.per(me.upkeep.vivres || 0))} vivres ${this.perU}</dd>
           ${nPr ? `<dt>Prisonniers détenus</dt><dd>${fmt(nPr)} (${fmt1(this.per(me.prisoner_upkeep || 0))} vivres ${this.perU})</dd>` : ''}
         </dl>
