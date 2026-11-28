@@ -11,6 +11,10 @@ import { IC, S as SU, etatVille, imageEnCache, resPour } from './villes.js';
 sprite('fen', '255,214,140'); sprite('pluie', '64,74,88'); sprite('gaz', '226,236,255');
 const hash2 = (i, j, k = 0) => { let n = (Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul(k | 0, 1442695041)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 export const TEINTE_HEURE = { matin: '#f6dcc6', soir: '#f2c9a2', nuit: '#5a6b9e' };
+// sur le plateau 3D, la teinte des calques 2D (armées, étiquettes, ordres) selon l'heure, comme la lumière de la scène (nuit.js) :
+// bleu nuit, couchant orangé, aube rosée ; A : son opacité (de près ; allégée de loin, où la carte sert à jouer)
+export const TEINTE_2D = { matin: 'rgba(150,104,84,A)', soir: 'rgba(140,72,30,A)', nuit: 'rgba(12,20,58,A)' };
+export const TEINTE_2D_A = { matin: 0.1, soir: 0.2, nuit: 0.5 };
 const PLUIE = new Set(['pluie', 'orage', 'tempete']);
 const NOM_H = { matin: 'Matin', midi: 'Midi', soir: 'Soir', nuit: 'Nuit' };
 const ICONE_H = {
@@ -141,8 +145,10 @@ export class Ciel {
     const teinte = TEINTE_HEURE[AMB.heure], fort = clamp((z - 2) / 16, 0.45, 1);
     if (teinte && mp.hex) {
       // (plateau 3D : l'heure vient de son éclairage, web_engine nuit.js, posé par hex/plateau.js : lune, fenêtres, lueurs, phares ;
-      // la nuit, à peine un voile translucide pour les calques 2D, armées et étiquettes, qu'elle n'éclaire pas)
-      if (AMB.heure === 'nuit') { ctx.fillStyle = `rgba(10,16,46,${0.12 * fort})`; ctx.fillRect(0, 0, W, H); }
+      // les calques 2D, armées et étiquettes, qu'elle n'atteint pas, prennent la teinte de l'heure là où ils sont peints, sans voile
+      // sur le plateau : « source-atop » ne teinte que ce qui est déjà dessiné sur ce canevas transparent)
+      ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = TEINTE_2D[AMB.heure].replace('A', (TEINTE_2D_A[AMB.heure] * fort).toFixed(3));
+      ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
     } else if (teinte) {
       ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = eclaircir(teinte, 1 - fort); ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
       if (AMB.heure === 'nuit') { ctx.fillStyle = `rgba(8,12,34,${0.18 * fort})`; ctx.fillRect(0, 0, W, H); }
@@ -238,7 +244,9 @@ export class Ciel {
   lumieres(ctx, monde, time, x0, y0, x1, y1) {
     const mp = this.map, st = mp.state, z = mp.cam.z, nuitV = AMB.heure === 'nuit', k = nuitV ? 1 : AMB.heure === 'soir' ? 0.55 : 0;
     monde(); ctx.globalCompositeOperation = 'lighter';
-    if (k) {
+    // (sur le plateau 3D, ses fenêtres, ses lueurs et ses phares éclairent déjà les villes : pas de halos ni de fenêtres 2D par-dessus ;
+    // restent les feux, incendies et coups de canon de LUM, que le plateau n'a pas)
+    if (k && !mp.hex) {
       // (les camps qui ont l'éclairage au gaz : leurs villes, plus blanches, ont des réverbères réguliers dans les rues)
       if (this.gazSt !== st) { this.gazSt = st; this.gaz = new Set((st.factions || []).filter(f => f.mk?.includes('gaz')).map(f => f.code)); }
       for (const n of mp.nodes) {

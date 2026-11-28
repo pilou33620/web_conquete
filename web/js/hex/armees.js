@@ -4,6 +4,11 @@
 // sur son trajet pendant la marche du tour (map.js, disp : d.anim) en marchant au pas. De loin, le jeton 2D de map.js reste.
 // Ce fichier ne dessine rien : il pose et oriente les groupes du moteur. Un groupe par armée, gardé tant que sa composition, son
 // allure, son camp et son époque ne changent pas (rien n'est rebâti à chaque image).
+// - Arbres : une troupe arrêtée sur un hexagone boisé y fait une clairière (plateau.js etatDuMoteur : ni arbres ni bois sur cet
+//   hexagone, qui prend la teinte d'un pré), une fois la marche du tour finie ; les clairières restent tant que le niveau de détail ne
+//   change pas (chacune refait le décor du moteur, majEtat). Au bivouac, un hexagone sans arbres d'abord.
+// - Villes : une colonne en marche qui passe sur l'hexagone d'une place y entre (masquée) au lieu de marcher sur les maisons.
+import { indexEn } from './carte-moteur.js';
 
 export const TROUPES_PX = 64;   // largeur d'un hexagone à l'écran (px) à partir de laquelle les armées sont des figurines
 const ECH = 0.18;               // échelle des figurines (les bâtiments : 0,1) : lisibles dès TROUPES_PX, la troupe au repos tient dans son hexagone
@@ -20,6 +25,7 @@ export class ArmeesPlateau {
     this.vues = new Map();   // id de l'armée → { grp, cle, x, y } (x, y : où elle est posée, en unités du jeu)
     this.pres = false;       // les armées sont-elles des figurines (lu par map.js après image())
     this.rayonPx = 0;        // demi-largeur d'une troupe à l'écran (anneau de sélection, étiquette)
+    this.clairs = new Set(); this.nClairs = null;   // hexagones (grille entière) sans arbres sous les troupes, et leur niveau
   }
   // chaque image, avant le rendu : rend vrai si quelque chose a bougé
   maj(cam) {
@@ -30,7 +36,9 @@ export class ArmeesPlateau {
     if (!pres) return bouge;
     const E = this.E, M = E.M, an = st.year || 1700, palier = palierDeAn(an), leger = E.S.qualite.niveau === 'leger' || !pl.q.habitants;
     this.rayonPx = 3.6 * ECH * cam.z * f.u;   // (la troupe : environ 7 unités du modèle de large)
-    const vus = new Set();
+    const vus = new Set(), ici = new Set();   // ici : les hexagones boisés où une troupe s'arrête
+    let enMarche = false;
+    if (this.nClairs !== N) { this.nClairs = N; this.clairs = new Set(); this.villes = new Set([...N.places.values()].flatMap(p => p.hex)); }
     for (const d of mp.disp.values()) {
       const a = d.a;
       if (!a || !this.montre(a)) continue;
@@ -48,12 +56,20 @@ export class ArmeesPlateau {
       v.grp.userData.avance = !!d.anim;
       // (de la route à son hexagone près de la place, ou d'un hexagone à l'autre : elle y glisse en un quart de seconde environ)
       let [x, y] = this.place(d);
+      const pose = !d.anim && Math.hypot(d.x - (d.tx ?? d.x), d.y - (d.ty ?? d.y)) < 0.05 && v.x != null && Math.hypot(x - v.x, y - v.y) < 0.05;   // (arrêtée : ni en marche, ni en train de glisser)
       if (!d.anim && v.x != null && Math.hypot(x - v.x, y - v.y) > 1e-3) { x = v.x + (x - v.x) * 0.25; y = v.y + (y - v.y) * 0.25; }
       const X = x / f.u - f.ox, Z = y / f.u - f.oz, ry = a.n != null && !marche ? 0.35 : Math.PI / 2 - d.head;   // (rangée près de sa place : face à la caméra, le bivouac derrière)
       const Y = Math.max(E.P.hauteurEn(X, Z), 0);
-      const g = v.grp;
+      const g = v.grp, h = indexEn(N.g, x, y), dedans = !!d.anim && this.villes.has(h);
       if (g.position.x !== X || g.position.z !== Z || g.rotation.y !== ry || g.position.y !== Y) { g.position.set(X, Y, Z); g.rotation.y = ry; bouge = true; }
+      if (g.visible === dedans) { g.visible = !dedans; bouge = true; }
+      if (!pose) enMarche = true; else if (h >= 0 && (N.arbres[h] || N.foret[h]) && !this.clairs.has(h)) ici.add(h);
       v.x = x; v.y = y;
+    }
+    // (une fois la marche finie : le décor n'est refait qu'à l'arrêt, pas à chaque pas)
+    if (ici.size && !enMarche) {
+      for (const h of ici) this.clairs.add(h);
+      pl.etatMoteur(); bouge = true;
     }
     for (const [id, v] of this.vues) if (!vus.has(id)) { this.E.M.jeterTroupe(v.grp); this.vues.delete(id); bouge = true; }
     return bouge;
@@ -78,7 +94,7 @@ export class ArmeesPlateau {
     }
     if (!libres.length) return [d.x, d.y];
     const c = g.liste[p.hex[0]], note = k => ((g.liste[k].gy - c.gy) - Math.abs(g.liste[k].gx - c.gx) * 0.3) / N.pas - (N.riviere[k] ? 2 : 0) - (loin.has(k) ? 1 : 0)
-      - (N.foret[k] ? 1 : N.arbres[k] ? 0.3 : 0) - (N.terrain[k] >= 5 ? 0.5 : 0);   // (à découvert plutôt qu'au bois ou en montagne)
+      - (N.foret[k] ? 4 : N.arbres[k] ? 3 : 0) - (N.terrain[k] >= 5 ? 0.5 : 0);   // (à découvert d'abord : les arbres traversaient la troupe ; ni bois ni montagne)
     libres.sort((i, j) => note(j) - note(i));
     const [cx, cz] = pl.centre(N, libres[(d.slot || 0) % libres.length]);
     return [cx * u, cz * u];

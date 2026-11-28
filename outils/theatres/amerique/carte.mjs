@@ -290,6 +290,8 @@ export default {
   places: [500, 900], // 629 en 2026-11 (13 camps, beaucoup de déserts)
   ENTIERS, COUPES, DETROITS, ESTUAIRES, PASSAGES, FLEUVES,
   NE: { rivieres: ['ne_10m_rivers_north_america'], lacs: ['ne_10m_lakes_north_america'] },
+  // les chenaux creusés entre les Grands Lacs (poches de mer fermées de la grille fine) : leur nom, d'après un point de chacun
+  NOM_POCHE: [['Rivière Sainte-Marie', -84.4, 46.4], ['Rivière Sainte-Claire', -82.5, 42.8], ['Rivière de Détroit', -83.0, 42.2]],
   PAYS,
   CULTURES,
   // îles trop petites pour la grille, gardées chacune par une case de terre (outil : ILES) : [lon, lat, camp, nom]

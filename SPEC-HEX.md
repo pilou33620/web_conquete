@@ -71,9 +71,19 @@ bâtiments d'époque (Ancien Régime, Lumières, Empire, Révolution industriell
   va, qui glisse sur son trajet en marchant au pas. Un groupe par armée, refait seulement quand sa composition, son allure, son
   camp ou son époque changent ; masqué de loin. Restent en 2D au-dessus : l'anneau de sélection, le nom et le tracé des ordres ;
   de loin, le jeton et la formation. En train, en bateau, en bataille ou au siège : comme avant.
+- **Lacs étroits, rades, chenaux** (28/11/2026, `carte-moteur.js`) : jusqu'aux hexagones de 8 cases, un lac dont aucun
+  hexagone n'est d'eau (Finlande, Canada : Päijänne, Nipissing, Simcoe…) est un ruban d'eau fermé aux deux bouts (bras du
+  moteur `{ cases, largeur }`, `lacsEtroits` : son plus long tracé, puis ses bras), à sa largeur moyenne ; les rades et
+  lagunes plus petites qu'une case de 5 km (rade de Brest, rade de Lorient, golfe du Morbihan, lagune de Venise :
+  `PETITES_EAUX`, tracées à la main en longitude et latitude) sont des rubans de mer comme les bras courts, là où leur tracé
+  passe sur des hexagones de terre. Les chaînes d'hexagones n'ont plus de retour en arrière (`simple` : un tracé qui longeait
+  le bord de deux hexagones les alternait, et le ruban du Saint-Laurent repassait sur lui-même) ; une rivière qui longe un
+  bras n'y repasse plus dessous. Le nom d'un lac que le plateau n'a pas (plus petit qu'un hexagone) n'est plus écrit sur la
+  terre (`Plateau.eauEn`), ni « Lac » sans nom ; les chenaux des Grands Lacs ont leur nom le long de leur axe (rivières
+  Sainte-Marie, Sainte-Claire et de Détroit : `NOM_POCHE` de `outils/theatres/amerique/carte.mjs`).
 - **Perdu pour l'instant** (à ajouter dans web_engine si on le veut) : le paysage des siècles sur le plateau (pinèdes,
   marais drainés, vigne roussie), les enceintes dessinées autour des villes, la teinte des territoires (restent les
-  liserés), les étangs plus petits qu'un hexagone, la mer qui fonce vers le large.
+  liserés), les étangs ramassés plus petits qu'un hexagone, la mer qui fonce vers le large.
 
 ## Le rendu doux (14/11/2026)
 

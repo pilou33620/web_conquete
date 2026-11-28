@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Grille, K, versEcran, versJeu } from '../web/js/hex/grille.js';
-import { Niveau, NIVEAUX, choisirPas, cadrer, couvre, fenetre, indexEn } from '../web/js/hex/carte-moteur.js';
+import { Niveau, NIVEAUX, choisirPas, cadrer, couvre, fenetre, indexEn, simple, versCase } from '../web/js/hex/carte-moteur.js';
 import { PALIERS, Regulateur } from '../web/js/hex/qualite.js';
 import { palierDeAn, armesTroupe } from '../web/js/hex/armees.js';
 
@@ -108,6 +108,40 @@ test('carte du moteur : indice d’hexagone, fenêtre alignée, taille bornée',
   assert.equal(choisirPas(1400, 900, 30, K, 867, 733).leger, false);
 });
 
+// les lacs étroits, les chaînes sans retour, les petites eaux tracées à la main (RESTE-A-FAIRE, « Carte »)
+test('carte du moteur : lacs étroits en rubans, chaînes sans retour, cases des petites eaux', () => {
+  // un tracé qui longe le bord de deux hexagones (A B A B C) : une chaîne sans retour
+  assert.deepEqual(simple([1, 2, 1, 2, 3]), [1, 2, 3]);
+  assert.deepEqual(simple([5, 6, 7, 6, 8]), [5, 6, 8]);
+  // une plaine de 60 × 50 cases avec un lac d'une case de large (y = 25, x de 12 à 42) et un bras qui en part vers le sud
+  const W = 60, H = 50, terrain = new Uint8Array(W * H).fill(2);
+  for (let i = 12; i <= 42; i++) terrain[25 * W + i] = 1;
+  for (let j = 26; j <= 36; j++) terrain[j * W + 30] = 1;
+  const mp = { W, H, terrain, playable: new Uint8Array(W * H).fill(1), m: { rivers: [] } };
+  for (const pas of [4, 8]) {
+    const N = new Niveau(mp, pas);
+    const sec = new Niveau({ ...mp, terrain: new Uint8Array(W * H).fill(2) }, pas);   // (les hexagones hors de la carte sont de la mer)
+    assert.equal(N.terrain.filter(t => t < 3).length, sec.terrain.filter(t => t < 3).length, `aucun hexagone d'eau de plus à ${pas} cases`);
+    const tronc = N.lacs.find(l => l.cases.includes(indexEn(N.g, 14.5, 25.5)) && l.cases.includes(indexEn(N.g, 40.5, 25.5)));
+    assert.ok(tronc && tronc.largeur >= 1 && tronc.largeur <= 4, `le lac en ruban à ${pas} cases`);
+    assert.ok(N.lacs.some(l => l !== tronc && l.cases.includes(indexEn(N.g, 30.5, 35.5))), `son bras à ${pas} cases`);
+    for (const l of N.lacs) { assert.equal(new Set(l.cases).size, l.cases.length); for (const h of l.cases) assert.equal(N.riviere[h], 1); }
+    // (dans la fenêtre : des bras fermés du moteur, { cases, largeur })
+    const C = fenetre(N, cadrer(N, 30, 25, 30, 30));
+    assert.ok(C.bras.some(b => b.largeur && b.cases.length > 1 && b.cases.every(i => i >= 0 && i < C.l * C.h)));
+  }
+  assert.equal(new Niveau(mp, 16).lacs.length, 0);
+  // une mare (deux cases) n'a pas de ruban
+  const mare = new Uint8Array(W * H).fill(2); mare[10 * W + 10] = mare[10 * W + 11] = 1;
+  assert.equal(new Niveau({ ...mp, terrain: mare }, 4).lacs.length, 0);
+  // [lon, lat] → case : la carte d'un théâtre, ou sur la carte Monde le théâtre qui contient le point ; null hors de la carte
+  const eu = { lon0: -11, lat1: 62, KX: 15.4659, KY: 22.19, W: 867, H: 733 };
+  assert.deepEqual(versCase(eu, -4.5, 48).map(v => Math.round(v)), [101, 311]);
+  assert.equal(versCase(eu, -20, 48), null);
+  const monde = { lon0: -110, lat1: 62, KX: 17.54, KY: 22.19, W: 2607, H: 1254, theatres: [{ cadre: [1038, 0, 867, 733], lon0: -11, lat1: 62, KX: 15.4659 }] };
+  assert.deepEqual(versCase(monde, -4.5, 48).map(v => Math.round(v)), [1139, 311]);
+});
+
 // qualité automatique (hex/qualite.js) : baisser quand les images se suivent lentement quelques secondes, remonter quand tout
 // va bien assez longtemps, sans osciller ; un à-coup isolé (fenêtre rebâtie) ou un onglet caché ne comptent pas
 test('qualité automatique : baisse, remonte, ne s’emballe pas', () => {
@@ -145,4 +179,26 @@ test('les armées de près : uniforme de l’année et armes des figurines', () 
   assert.deepEqual([1700, 1702, 1703, 1790, 1793, 1830, 1832, 1900].map(palierDeAn), [0, 0, 1, 2, 3, 4, 5, 5]);
   // les grenadiers avec la ligne, les tirailleurs en infanterie légère
   assert.deepEqual(armesTroupe({ inf: 300, grenadiers: 50, tir: 240, cav: 200 }), { inf: 350, leg: 240, cav: 200, art: 0 });
+});
+
+// (RESTE-A-FAIRE, « Bâtiments ») un chantier qui commence ne déplace pas les bâtiments déjà posés autour de la place
+test('bâtiments des emplacements : chacun garde son hexagone quand un chantier commence', async () => {
+  const { batimentsPlace } = await import('../web/js/hex/plateau.js');
+  // huit hexagones libres, dont trois au bord de l'eau (hexagone d'eau voisin 90)
+  const autour = [[1, -1], [2, 90], [3, -1], [4, -1], [5, 90], [6, -1], [7, 90], [8, -1]];
+  const chaine = (id, bat, niveau) => ({ id, bat, niveau });
+  const chains = [chaine('marche', 'marche', 1), chaine('caserne', 'caserne', 0), chaine('haras', 'haras', 2), chaine('port', 'port', 1), chaine('phare', 'phare', 0)];
+  const ou = l => Object.fromEntries(l.map(([h, bat]) => [bat, h]));
+  const avant = ou(batimentsPlace({ chains }, autour, new Set()));
+  assert.deepEqual(avant, { marche: 1, haras: 4, port: 2 });   // (la caserne, rang 2 de la terre, garde l'hexagone 3 ; le port sur l'eau)
+  // une caserne et un phare en chantier : le marché, le haras et le port ne bougent pas ; le chantier a son niveau et son avancement
+  const q = [{ kind: 'slot', what: 'caserne', lvl: 1, left: 1, total: 4 }, { kind: 'slot', what: 'phare', lvl: 1, left: 2, total: 2 }];
+  const apres = batimentsPlace({ chains, q }, autour, new Set());
+  assert.deepEqual(ou(apres), { ...avant, caserne: 3, phare: 5 });
+  assert.deepEqual(apres.find(b => b[1] === 'caserne').slice(2), [-1, 0.75, 1]);
+  assert.equal(apres.find(b => b[1] === 'phare')[2], 90);
+  // le niveau achevé suit (plantation : la même clé à tous les niveaux, le niveau les distingue)
+  assert.equal(batimentsPlace({ chains: [chaine('plantation', 'plantation_sucre', 3)] }, autour, new Set())[0][4], 3);
+  // un hexagone déjà pris par une autre place : le suivant libre
+  assert.equal(ou(batimentsPlace({ chains }, autour, new Set([1]))).marche, 3);
 });

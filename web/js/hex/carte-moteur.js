@@ -117,19 +117,36 @@ export class Niveau {
     for (const ch of bras) if (!ch.court) ruban(ch);
     // (une rivière qui suit un bras long, le Saint-Laurent sous Montréal : son ruban s'arrête au premier hexagone du bras, où
     // le ruban de mer prend le relais)
-    const enBras = new Set(this.bras.flat().filter(h => ter[h] >= 3));
+    // (tous les hexagones du bras, ceux d'eau compris : une rivière qui longe le lac Saint-Pierre n'y repasse pas en dessous)
+    const enBras = new Set(this.bras.flat());
     for (const rv of mp.m.rivers || []) {
       if (rv.rank > rmax) continue;
       const ch = chaine(g, rv.pts, pas);
       for (const h of ch) if (ter[h] >= 3) { this.riviere[h] = 1; fertile[h] = 0; if (ter[h] === 6) ter[h] = rv.rank < 3 ? 4 : 5; }
       let cur = [];
+      // (dans le bras : un de ses hexagones, ou un détour d'un hexagone hors de lui entre deux des siens)
+      const dans = j => enBras.has(ch[j]) || j > 0 && j < ch.length - 1 && enBras.has(ch[j - 1]) && enBras.has(ch[j + 1]);
       ch.forEach((h, k) => {
-        if (!enBras.has(h) || !enBras.has(ch[k - 1]) && k > 0 || !enBras.has(ch[k + 1]) && k < ch.length - 1) cur.push(h);
+        if (!dans(k) || !dans(k - 1) && k > 0 || !dans(k + 1) && k < ch.length - 1) cur.push(h);
         else { if (cur.length > 1) this.rivieres.push(cur); cur = []; }
       });
       if (cur.length > 1) this.rivieres.push(cur);
     }
     for (const ch of bras) if (ch.court && !ch.some(h => this.riviere[h])) ruban(ch);
+    // les rades et lagunes plus petites qu'une case (PETITES_EAUX : la grille du jeu ne les a pas) : un ruban d'eau de mer du
+    // fond jusqu'au premier hexagone d'eau, comme un bras court, là où leur tracé passe sur la terre
+    if (pas <= PAS_COURTS) for (const [, ...ll] of PETITES_EAUX) {
+      const pts = ll.map(([lon, lat]) => versCase(mp.m || {}, lon, lat));
+      if (pts.some(p => !p)) continue;
+      // (du premier hexagone de terre du tracé au premier hexagone d'eau qui suit : une lagune le long de la côte commence en mer)
+      const ch = chaine(g, pts, pas), a = ch.findIndex(h => ter[h] >= 3), k = a < 0 ? -1 : ch.findIndex((h, i) => i > a && ter[h] < 3);
+      if (k < 0 || ch.slice(a, k).some(h => this.riviere[h])) continue;   // (rien sur la terre, pas de débouché, ou déjà un autre ruban)
+      ruban(ch.slice(a, k + 1).reverse());
+    }
+    // les lacs étroits (Finlande, Canada) dont aucun hexagone n'est d'eau : la majorité les effacerait ; jusqu'aux hexagones
+    // de PAS_COURTS cases, un ruban d'eau fermé aux deux bouts, à leur largeur (bras du moteur, { cases, largeur })
+    this.lacs = pas <= PAS_COURTS ? lacsEtroits(g, mp, hexDe, ter, pas) : [];
+    for (const l of this.lacs) for (const h of l.cases) { this.riviere[h] = 1; fertile[h] = 0; if (ter[h] === 6) ter[h] = 5; }
   }
   estEau(h) { return this.terrain[h] < 3; }
 }
@@ -179,6 +196,7 @@ function brasDEau(g, mp, hexDe, ter, pas) {
   };
   const out = [], pris = new Set(), proches = new Set();   // les hexagones de terre des chaînes ; eux et leurs voisins
   const garder = (ch, court) => {
+    ch = simple(ch);
     for (const h of ch) if (ter[h] >= 3) { pris.add(h); proches.add(h); for (const v of g.voisins(g.liste[h])) proches.add(v.i); }
     ch.court = court; out.push(ch);
   };
@@ -196,6 +214,87 @@ function brasDEau(g, mp, hexDe, ter, pas) {
   return out;
 }
 
+// Les lacs (cases T.EAU) dont toutes les cases tombent dans des hexagones de terre : [{ cases, largeur }], chaque chaîne
+// d'hexagones voisins le long du lac, d'un bout à l'autre (son plus long tracé de case en case), puis ses bras d'au moins
+// autant de cases, chacun depuis l'hexagone du lac où il se branche. largeur : le facteur de la largeur du ruban de bras du
+// moteur (0,1 de demi-largeur au fond d'un bras fermé), d'après la largeur moyenne du lac. Un lac de moins de COURT_MIN
+// hexagones de long, une mare, n'a pas de chaîne.
+const LAC_DEMI = 0.1, LAC_MAX = 4;
+export function lacsEtroits(g, { W, H, terrain }, hexDe, ter, pas) {
+  const N = W * H, comp = new Map(), out = [], lmin = Math.ceil(COURT_MIN * pas);   // (des Map : peu de cases de lac, une carte de millions de cases)
+  const v4 = (c, f) => { const i = c % W; if (i > 0) f(c - 1); if (i < W - 1) f(c + 1); if (c >= W) f(c - W); if (c < N - W) f(c + W); };
+  const lac = c => terrain[c] === T.EAU && hexDe[c] >= 0;
+  // (en largeur depuis une case, dans `dans` : distances et précédents ; rend la plus lointaine)
+  let dist = new Map(), prev = new Map();
+  const parcourir = (c0, dans) => {
+    dist = new Map([[c0, 0]]); prev = new Map([[c0, -1]]);
+    const file = [c0];
+    for (let q = 0; q < file.length; q++) v4(file[q], v => { if (!dist.has(v) && dans(v)) { dist.set(v, dist.get(file[q]) + 1); prev.set(v, file[q]); file.push(v); } });
+    return file[file.length - 1];
+  };
+  const chaineDe = b => { const ch = []; for (let c = b; c >= 0; c = prev.get(c)) if (hexDe[c] !== ch[ch.length - 1]) ch.push(hexDe[c]); return ch; };
+  for (let c0 = 0; c0 < N; c0++) {
+    if (comp.has(c0) || !lac(c0)) continue;
+    const cases = [c0]; comp.set(c0, c0);
+    for (let q = 0; q < cases.length; q++) v4(cases[q], v => { if (!comp.has(v) && lac(v)) { comp.set(v, c0); cases.push(v); } });
+    if (cases.length < lmin || cases.some(c => ter[hexDe[c]] < 3)) continue;   // (une mare, ou un lac qui a déjà ses hexagones d'eau)
+    const dans = v => comp.get(v) === c0, a = parcourir(c0, dans), b = parcourir(a, dans), long = dist.get(b) + 1;
+    if (long < lmin) continue;
+    const largeur = clampL(cases.length / long * SQ3 / pas / 2 / LAC_DEMI);
+    const tronc = simple(chaineDe(b)), pris = new Set(tronc);
+    if (tronc.length > 1) out.push({ cases: tronc, largeur });
+    // (les bras : les cases hors des hexagones du tronc, par morceaux d'un seul tenant, depuis la case qui touche le tronc)
+    const reste = cases.filter(c => !pris.has(hexDe[c])), vu = new Set();
+    for (const c of reste) {
+      if (vu.has(c)) continue;
+      let pied = -1, attache = -1;
+      const morceau = [c]; vu.add(c);
+      for (let q = 0; q < morceau.length; q++) v4(morceau[q], v => {
+        if (!dans(v)) return;
+        if (pris.has(hexDe[v])) { if (pied < 0) { pied = morceau[q]; attache = hexDe[v]; } return; }
+        if (!vu.has(v)) { vu.add(v); morceau.push(v); }
+      });
+      if (pied < 0) continue;
+      const ici = new Set(morceau), bout = parcourir(pied, v => ici.has(v));
+      if (dist.get(bout) + 1 < lmin) continue;
+      const ch = simple(chaineDe(bout));
+      if (ch[ch.length - 1] !== attache) ch.push(attache);
+      if (ch.length > 1) out.push({ cases: ch, largeur });
+    }
+  }
+  return out;
+}
+const clampL = v => Math.max(1, Math.min(LAC_MAX, v));
+
+// Les rades et lagunes plus petites qu'une case de 5 km (la grille des théâtres les efface) : [nom, [lon, lat]…], du fond vers
+// la mer (les derniers points en mer). Tracés à la main, à quelques kilomètres près.
+export const PETITES_EAUX = [
+  ['Lagune de Venise', [12.45, 45.55], [12.33, 45.44], [12.28, 45.31], [12.31, 45.23], [12.45, 45.21]],
+  ['Rade de Brest', [-4.22, 48.31], [-4.42, 48.33], [-4.58, 48.345], [-4.76, 48.33]],
+  ['Rade de Lorient', [-3.33, 47.77], [-3.36, 47.72], [-3.41, 47.67]],
+  ['Golfe du Morbihan', [-2.70, 47.62], [-2.85, 47.58], [-2.92, 47.55], [-3.0, 47.49]],
+];
+// la case [x, y] du jeu d'un point [lon, lat] (projection de geo.rs : celle de la carte, ou sur la carte Monde celle du
+// théâtre qui le contient), null hors de la carte
+export function versCase(m, lon, lat) {
+  const t = (m.theatres || []).find(t => lon >= t.lon0 && (lon - t.lon0) * t.KX < t.cadre[2] && lat <= t.lat1 && (t.lat1 - lat) * m.KY < t.cadre[3]);
+  const x = t ? t.cadre[0] + (lon - t.lon0) * t.KX : (lon - m.lon0) * m.KX, y = t ? t.cadre[1] + (t.lat1 - lat) * m.KY : (m.lat1 - lat) * m.KY;
+  return Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x < m.W && y < m.H ? [x, y] : null;
+}
+
+// une chaîne d'hexagones sans retour en arrière : un tracé de case en case qui longe le bord de deux hexagones les alterne
+// (A B A B), et le ruban du moteur repassait sur lui-même (de près, des traits clairs dans le ruban du Saint-Laurent) ; chaque
+// boucle est coupée là où elle se referme
+export function simple(ch) {
+  const out = [], ou = new Map();
+  for (const h of ch) {
+    const i = ou.get(h);
+    if (i != null) { for (const k of out.splice(i + 1)) ou.delete(k); continue; }
+    ou.set(h, out.length); out.push(h);
+  }
+  return out;
+}
+
 // les hexagones voisins, d'un bout à l'autre, sous une ligne de points du jeu (rivière)
 function chaine(g, pts, pas) {
   const ch = [];
@@ -206,7 +305,7 @@ function chaine(g, pts, pas) {
       if (h >= 0 && h !== ch[ch.length - 1]) ch.push(h);
     }
   }
-  return ch;
+  return simple(ch);
 }
 
 // Les routes de la carte (mp.edges, sans les voies d'eau) en paires d'hexagones voisins [a, b, niveau] pour le moteur
@@ -313,10 +412,12 @@ export function fenetre(N, f, ville = new Set(), sansPont = new Set()) {
   }
   // les rivières et les bras de mer coupés au bord de la fenêtre
   const loc = k => { const c = k % G - c0, r = ((k / G) | 0) - r0; return c >= 0 && r >= 0 && c < l && r < h ? r * l + c : -1; };
-  for (const [de, vers] of [[N.rivieres, C.rivieres], [N.bras, C.bras]]) for (const ch of de) {
+  // (les lacs étroits : des bras du moteur fermés, à leur largeur)
+  for (const [de, vers] of [[N.rivieres, C.rivieres], [N.bras, C.bras], [N.lacs || [], C.bras]]) for (const ch of de) {
     let cur = [];
-    for (const k of ch) { const i = loc(k); if (i >= 0) cur.push(i); else { if (cur.length > 1) vers.push(cur); cur = []; } }
-    if (cur.length > 1) vers.push(cur);
+    const pousser = () => { if (cur.length > 1) vers.push(ch.largeur ? { cases: cur, largeur: ch.largeur } : cur); cur = []; };
+    for (const k of ch.cases || ch) { const i = loc(k); if (i >= 0) cur.push(i); else pousser(); }
+    pousser();
   }
   return C;
 }
