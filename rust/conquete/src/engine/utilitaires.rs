@@ -929,7 +929,6 @@ impl Game {
         super::agents::tick(self, dt); // les agents (SPEC-POLITIQUE, module 4)
         self.land_check(dt);
         self.river_fire(dt);
-        self.update_spies();
         self.update_hidden();
         self.detect_contacts(&Val::None);
         self.settle_conflicts();

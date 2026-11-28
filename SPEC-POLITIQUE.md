@@ -468,8 +468,8 @@ Fichiers : `web/js/diplomatie.js` (nouveau, classe `Diplomatie`), points d'accro
   prêtre si une place est sous 55 % d'ordre public, puis gentilhomme, diplomate ; deux par type au plus), mène la
   meilleure mission possible là où il est, sinon l'envoie vers sa cible (place forte ennemie convoitée, place agitée,
   université, capitale d'un allié ou d'un voisin en paix) ; une cible injoignable est oubliée 90 jours.
-- **Écarts, pas fait** : l'ancienne commande `spy` (et `g.spies`, `rules.spy`) reste pour la page actuelle (`ui.js`) :
-  P8 la remplacera par les pions, puis elle pourra partir. Pas d'« accords secrets » ni de mariage par le diplomate (R9 lit
+- **Écarts, pas fait** : l'ancienne commande `spy` (et `g.spies`, `rules.spy`) est retirée depuis le 28/11/2026 (P8 fini) ;
+  `rapport_espion` et `saboter_remparts` restent, pour les agents. Pas d'« accords secrets » ni de mariage par le diplomate (R9 lit
   `diplomate_present`) ; pas de défense active des universités par l'IA (le contre-espionnage passif compte) ; l'entretien
   des agents n'apparaît pas dans `me.upkeep`.
 
@@ -502,9 +502,9 @@ Fichiers : `web/js/diplomatie.js` (nouveau, classe `Diplomatie`), points d'accro
   durée, entretien ; grisé avec la raison du moteur, recalculée d'après la vue (bâtiment, plafond, siège, file, livres).
 - **Agents étrangers** : fenêtre simple (type, camp, niveau, traits, poste, démasqué) et les missions de nos agents qui le
   visent (duel, assassinat, dénonciation) avec leur chance. Tout panneau de place liste les agents qui s'y tiennent.
-- **Ancien espion** : le bouton « Espionnage » (`cmd: "spy"`, `rules.spy`) a quitté la page ; le rapport `intel` d'une
-  place reste affiché. Le moteur garde `spy`, `g.spies`, `rules.spy`, `spy_tours` : **à retirer** (et `ns.spy`, encore lu
-  par `map.js` pour l'œil d'une place).
+- **Ancien espion** : retiré le 28/11/2026, de la page (bouton « Espionnage ») comme du moteur (`spy`, `g.spies`,
+  `rules.spy`, `spy_tours`, `ns.spy`, `me.spies`) ; références refaites (campagnes, tours, règles, serveur : seuls ces champs
+  changent). Le rapport `intel` d'une place reste affiché (l'œil de `map.js`).
 - **Écarts** : pas de portrait 3D de l'agent dans sa fenêtre (une icône) ; pas de scène pour les missions des IA contre
   nous (le journal les dit) ; la réponse `mission` du moteur n'a pas de champ de réussite ni de cible de scène (la page lit
   le message) ; une mission ratée sans prise ni mort (« s'échappe, démasqué ») n'entre pas dans le journal du moteur ;

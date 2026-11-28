@@ -357,10 +357,6 @@ impl App {
             "talent" => g.choisir_talent(p, &a, &st(body.get_or("value", ""))), // le talent choisi à une promotion (SPEC-GENERAUX.md)
             "nommer" => g.nommer(p, &a, &st(body.get_or("gen", ""))), // un général de la réserve à la tête de l'armée (SPEC-GENERAUX.md)
             "split_type" => g.split_by_type(p, &a, &body.get("value")),
-            "spy" => {
-                let nid = Self::_node(g, &body.at("node"))?;
-                g.spy(p, nid, &body.get("value"))
-            }
             "tax" => g.set_tax(p, &body.get_or("value", 0.5)),
             "tarif" => g.set_tarif(p, &body.get("value")), // douane (SPEC-MERCENAIRES.md)
             "douaniers" => g.set_douaniers(p, &body.get("value")),

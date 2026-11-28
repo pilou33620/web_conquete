@@ -1683,13 +1683,7 @@ pub const POURSUITE_FAT: f64 = 35.0; pub const POURSUITE_FAT_MAX: f64 = 60.0;
 pub const PRISE_CANONS: i64 = 8; pub const PRESTIGE_CANON: f64 = 0.1; pub const PRESTIGE_DRAPEAU: f64 = 0.5;
 pub const VETERANS_XP: i64 = 8; pub const VETERANS_XP_VAINCU: i64 = 3;   // expérience gagnée par les régiments survivants
 
-// ------------------------------------------------------------------ espions, impôts, fleuves
-py_const!(SPY, dict!{
-    "espionner" => dict!{"label" => "Espionner", "cost" => 60, "chance" => 0.8,
-                      "desc" => "Révèle la garnison et les environs (14 km) pendant deux tours."},
-    "saboter" => dict!{"label" => "Saboter les remparts", "cost" => 150, "chance" => 0.5,
-                    "desc" => "En guerre seulement : fait perdre un niveau de fortification à la place."}
-});
+// ------------------------------------------------------------------ espions (rapport d'un agent), impôts, fleuves
 pub const SPY_INTEL_TOURS: i64 = 2;   // un rapport d'espion vaut pour deux tours
 pub const WATER_SPEED: i64 = 30;   // km par jour en gabare (avant courant et météo)
 pub const SEA_SPEED: i64 = 55;   // cabotage le long de la côte (les tempêtes immobilisent les navires)
@@ -2006,7 +2000,7 @@ pub fn constantes() -> Vec<(&'static str, Val)> {
         ("RECO_BROUILLARD", Val::from(RECO_BROUILLARD)), ("POURSUITE_FAT", Val::from(POURSUITE_FAT)),
         ("POURSUITE_FAT_MAX", Val::from(POURSUITE_FAT_MAX)), ("PRISE_CANONS", Val::from(PRISE_CANONS)),
         ("PRESTIGE_CANON", Val::from(PRESTIGE_CANON)), ("PRESTIGE_DRAPEAU", Val::from(PRESTIGE_DRAPEAU)),
-        ("VETERANS_XP", Val::from(VETERANS_XP)), ("VETERANS_XP_VAINCU", Val::from(VETERANS_XP_VAINCU)), ("SPY", SPY()),
+        ("VETERANS_XP", Val::from(VETERANS_XP)), ("VETERANS_XP_VAINCU", Val::from(VETERANS_XP_VAINCU)),
         ("SPY_INTEL_TOURS", Val::from(SPY_INTEL_TOURS)), ("WATER_SPEED", Val::from(WATER_SPEED)), ("SEA_SPEED", Val::from(SEA_SPEED)),
         ("EMBARK_DAYS", Val::from(EMBARK_DAYS)), ("DISEMBARK_DAYS", Val::from(DISEMBARK_DAYS)), ("RIVER_FIRE_KM", Val::from(RIVER_FIRE_KM)),
         ("QUAI_LIVRES", Val::from(QUAI_LIVRES)), ("BLOCKADE_K", Val::from(BLOCKADE_K)), ("TAX_LABELS", TAX_LABELS()), ("TARIFS", TARIFS()),

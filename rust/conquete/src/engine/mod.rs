@@ -272,8 +272,6 @@ pub struct Game {
     pub battles: Val,
     /// champs de bataille récents, pour la carte (blessés, tombes) : dict(x, y, t, l, o, w, p)
     pub sites: Val,
-    /// Espions en route : liste de dict(by, node, kind, done).
-    pub spies: Val,
     /// Un set de numéros de places (ports et quais bloqués) : voir compute_blockades.
     pub _blockade: Val,
     /// None, ou dict(result, t, text) quand la partie est finie.
@@ -381,7 +379,6 @@ impl Game {
             armies: dict! {},
             battles: dict! {},
             sites: list![],
-            spies: list![],
             _blockade: pyset![],
             over: Val::None,
             flood_until: -1.0,

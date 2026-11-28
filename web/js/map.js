@@ -2143,7 +2143,7 @@ export class MapView {
       } else if (ns.bk) this.blockadeRing(ctx, Math.max(sP * 0.62 + 6, wallR + 6, worksR + 5), { mer: true, dmg: 0 }, n.id);   // blocus du port
       if (n.quai && (z >= 3.2 || ns.bk)) this.anchor(ctx, -s * 0.62, s * 0.3, clamp(s * 0.36, 7, 13), ns.bk ? '#ff8a6a' : '#cfe8ff');
       if (ns.dp && z >= 3.2) this.depot(ctx, s * 0.62, s * 0.32, clamp(s * 0.34, 7, 12));
-      if (ns.intel || ns.spy) this.eye(ctx, s * 0.62, -s * 0.5, clamp(s * 0.4, 9, 14), ns.intel ? '#f3d98e' : 'rgba(243,217,142,0.6)');
+      if (ns.intel) this.eye(ctx, s * 0.62, -s * 0.5, clamp(s * 0.4, 9, 14), '#f3d98e');
       if (ns.bw) this.worksBar(ctx, s, ns.bw[0]);
       if (ns.ev) this.evMark(ctx, -s * 0.6, -s * 0.55, clamp(s * 0.45, 10, 15), time);   // décision locale en attente
       ctx.restore();

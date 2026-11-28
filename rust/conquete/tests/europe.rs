@@ -346,11 +346,10 @@ fn les_regles_d_une_carte_ne_donnent_que_ses_camps() {
         ("vauban", "dans le chef-lieu", "dans la capitale")] {
         assert!(desc(&fr, id).contains(fr_) && desc(&eu, id).contains(eu_), "{id} : {} / {}", desc(&fr, id), desc(&eu, id));
     }
-    assert!(eu.at("spy").at("espionner").ats("desc").contains("(70 km)") && fr.at("spy").at("espionner").ats("desc").contains("(14 km)"));
     assert!(eu.at("build").at("depot").ats("desc").contains("moins de 150 km") && fr.at("build").at("depot").ats("desc").contains("moins de 30 km"));
     let depot = |p: &Val| p.at("cities").at("chains").at("depot").at("levels").at(0).ats("txt");
     assert!(depot(&eu).contains("150 km") && depot(&fr).contains("30 km"), "{}", depot(&eu));
-    assert!(R::SPY().at("espionner").ats("desc").contains("(14 km)"), "la table des règles n'est pas touchée");
+    assert!(R::BUILD().at("depot").ats("desc").contains("moins de 30 km"), "la table des règles n'est pas touchée");
     assert_eq!(V::km_carte("vision +6 km, à 3 km, (14 km), à moins de 30 km, 1 500 mètres", 5.0), "vision +30 km, à 3 km, (70 km), à moins de 150 km, 1 500 mètres");
     // chaque pays a tout ce qu'un camp reçoit
     for c in R::camps(VERSION_EUROPE) {
