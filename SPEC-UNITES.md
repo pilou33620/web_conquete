@@ -106,4 +106,21 @@ Rien de nouveau n'est stocké : un régiment garde `type` et `xp`. Les anciennes
 
 ## État
 
-(à compléter)
+Fait le 28/11/2026, tout ce qui précède :
+
+- moteur : `rules.rs` (NATIONALES, `base` partout, UNIT_REQ hérité, dates, `variantes`, `chevrons`, `arme_de` par la
+  famille), `engine/utilitaires.rs` (`can_recruit`, `compte_regs`), `engine/batailles.rs` (moral : chevrons, `moral_k`,
+  grenadiers par leur arme ; `amphibie` ; cavalerie comptée par son arme), `engine/armees.rs` (trait Cavalier par la
+  classe), `engine/prise.rs` (`cols`), `fiche.rs`, `views.rs` (unités des autres camps cachées ; `chevrons` dans les
+  règles), `ai/gouvernement.rs` (variante une fois sur deux) ;
+- page : `web/js/unites-fiche.js` (chevrons, forces et faiblesses, fiche), `ui.js` (cartes de la garnison, de l'armée et
+  du recrutement, fiche flottante au survol ou au coin « i », aide), `map.js`, `carte/guerre.js` (figurines et uniformes
+  de la famille), `style.css` ; vérifié dans le navigateur à la souris (1400 × 900) et au toucher (390 × 844) ;
+- essais : `tests/bancs_unites.rs` (familles, chevrons et moral, Garde, réservé au camp, terres d'origine, dates, vue,
+  variantes de l'IA ; `partie`, ignoré, écrit une partie d'essai pour la page), `tests/europe.rs` (les IA lèvent leurs
+  régiments nationaux en deux ans), `tests/unites.test.mjs` ;
+- références refaites : les écarts des parties du Sud-Ouest viennent tous des chevrons.
+
+Reste : des figurines 3D propres aux unités nationales et à la Garde (bonnets à poil, kilts, lances, plumes de la
+husaria, tenues des cosaques et des guerriers des Bois) seraient une demande à web_engine ; aujourd'hui chacune prend
+celle de sa famille, à la couleur de son camp. L'IA ne bâtit pas exprès l'école militaire de niveau 2 pour la Garde.
