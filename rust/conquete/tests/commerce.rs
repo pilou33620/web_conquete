@@ -626,3 +626,65 @@ fn l_ia_ramene_sa_flotte_d_expedition() {
     assert!(w.get("ordre") == "route" || C::est_en_mer(&g, &w.at("id")), "la flotte ne rentre pas : {w}");
     assert_eq!(w.at("route"), "amerique-europe");
 }
+
+/// Le coût d'un chemin sur l'eau (10 par pas droit, 14 en diagonale), depuis la case de départ.
+fn cout_chemin(de: (i64, i64), ch: &[(i64, i64)]) -> u32 {
+    let mut p = de;
+    ch.iter().map(|&c| {
+        let pas = if c.0 != p.0 && c.1 != p.1 { 14 } else { 10 };
+        assert!((c.0 - p.0).abs() <= 1 && (c.1 - p.1).abs() <= 1, "le chemin saute de {p:?} à {c:?}");
+        p = c;
+        pas
+    }).sum()
+}
+
+/// La plus courte distance sur l'eau (Dijkstra, mêmes pas que chemin_mer) dans la partie de la carte monde du départ.
+fn distance_mer(geo: &GeoMap, de: (i64, i64), vers: (i64, i64)) -> Option<u32> {
+    let p = geo.parties.iter().find(|p| p.ox <= de.0 && de.0 < p.ox + p.W && p.oy <= de.1 && de.1 < p.oy + p.H).unwrap();
+    let mut d: std::collections::HashMap<(i64, i64), u32> = std::collections::HashMap::new();
+    let mut tas = std::collections::BinaryHeap::new();
+    d.insert(de, 0);
+    tas.push(std::cmp::Reverse((0u32, de)));
+    while let Some(std::cmp::Reverse((dc, c))) = tas.pop() {
+        if c == vers {
+            return Some(dc);
+        }
+        if d[&c] != dc {
+            continue;
+        }
+        for (dx, dy, pas) in [(1, 0, 10), (-1, 0, 10), (0, 1, 10), (0, -1, 10), (1, 1, 14), (1, -1, 14), (-1, 1, 14), (-1, -1, 14)] {
+            let v = (c.0 + dx, c.1 + dy);
+            if v.0 < p.ox || v.1 < p.oy || v.0 >= p.ox + p.W || v.1 >= p.oy + p.H || !M::est_mer(geo, v.0, v.1) {
+                continue;
+            }
+            if d.get(&v).is_none_or(|&x| dc + pas < x) {
+                d.insert(v, dc + pas);
+                tas.push(std::cmp::Reverse((dc + pas, v)));
+            }
+        }
+    }
+    None
+}
+
+/// chemin_mer (repères, départage) donne toujours un plus court chemin : son coût est celui d'une recherche simple, sur des
+/// trajets longs que barre une terre (Méditerranée → Baltique, golfe du Mexique → Saint-Laurent), depuis un quai à terre.
+#[test]
+fn chemin_mer_reste_le_plus_court() {
+    let g = partie("FR");
+    let geo = &g.geo;
+    let case = |nom: &str| M::case_port(geo, place(&g, nom)).unwrap_or_else(|| panic!("{nom} : pas de quai"));
+    let quai = |nom: &str| {
+        let n = g.geo.nodes.at(place(&g, nom));
+        (n.atf("x") as i64, n.atf("y") as i64)
+    };
+    for (a, b, depuis_le_quai) in [("Marseille", "Stockholm", false), ("Venise", "Brest", true), ("Québec", "La Havane", false), ("Lisbonne", "Riga", true),
+                                   ("La Nouvelle-Orléans", "Boston", false), ("Bombay", "Calcutta", true)] {
+        let de = if depuis_le_quai { quai(a) } else { case(a) };
+        let vers = case(b);
+        let ch = M::chemin_mer(geo, de, vers).unwrap_or_else(|| panic!("{a} → {b} : pas de chemin"));
+        assert_eq!(*ch.last().unwrap(), vers);
+        let dep = if depuis_le_quai { ch[0] } else { de };
+        let reste = if depuis_le_quai { &ch[1..] } else { &ch[..] };
+        assert_eq!(Some(cout_chemin(dep, reste)), distance_mer(geo, dep, vers), "{a} → {b} : pas le plus court");
+    }
+}

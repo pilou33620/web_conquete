@@ -907,6 +907,11 @@ pub struct GeoMap {
     pub _ccost: OnceCell<Vec<Option<f64>>>,
     /// Les étendues d'eau (marine::etendues) : calculées une fois, à la première recherche de chemin sur l'eau.
     pub _etendues: OnceCell<Option<Vec<u32>>>,
+    /// Les chemins sur l’eau des routes commerciales déjà cherchés (marine::chemin_mer_garde) : {(de, vers): chemin}.
+    pub _chemins_mer: RefCell<HashMap<((i64, i64), (i64, i64)), Option<std::rc::Rc<Vec<(i64, i64)>>>>>,
+    /// Les repères de chemin_mer (marine::reperes), par partie (usize::MAX : toute la carte) : (x0, y0, largeur du cadre,
+    /// distances sur l’eau de chaque repère à chaque case du cadre).
+    pub _reperes_mer: RefCell<HashMap<usize, std::rc::Rc<(i64, i64, i64, Vec<Vec<u16>>)>>>,
     /// Le calcul de crue.py (`geo._crue`), rangé sur la carte : None tant qu'il n'est pas fait.
     pub _crue: RefCell<Val>,
     /// (privé, pour la vitesse) `dept_codes[d - 1] in playable_codes` pour chaque valeur d de la grille dept (faux pour 0).
@@ -990,6 +995,8 @@ impl GeoMap {
             _rivf: None,
             _ccost: OnceCell::new(),
             _etendues: OnceCell::new(),
+            _chemins_mer: RefCell::new(HashMap::new()),
+            _reperes_mer: RefCell::new(HashMap::new()),
             _crue: RefCell::new(Val::None),
             jouable,
             parties: vec![],
@@ -1181,6 +1188,8 @@ impl GeoMap {
             _rivf: None,
             _ccost: OnceCell::new(),
             _etendues: OnceCell::new(),
+            _chemins_mer: RefCell::new(HashMap::new()),
+            _reperes_mer: RefCell::new(HashMap::new()),
             _crue: RefCell::new(Val::None),
             jouable,
             parties,

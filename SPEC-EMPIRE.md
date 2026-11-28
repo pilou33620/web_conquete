@@ -1115,13 +1115,52 @@ rien refaire, `tests/references/*` identiques à l'octet.
 **Pas atteint** : la cible de 1,5 s sur la carte Monde (2,45 s). **Pistes non faites** :
 - `chemin_mer` coûte encore ~0,16 s par tour sur la carte Monde (0,09 s en Europe) : à f égal, la recherche sort la
   plus petite case d'abord et parcourt tout le plateau de cases à f égal (en pleine mer, l'heuristique est exacte).
-  Départager par le g le plus grand irait dix fois plus vite, mais change le tracé des routes : interdit ici.
+  Départager par le g le plus grand irait dix fois plus vite, mais change le tracé des routes : interdit ici. **Fait le
+  28/11/2026 avec l’accord du joueur** (voir la suite plus bas).
 - Les dict de `Val` : 20 à 25 % des instructions restent des recherches de clé par texte et des comptes de références.
   Le vrai gain serait des structures typées pour les places, armées et camps (gros chantier : sauvegardes, vues).
 - `faction_power` : compter tous les camps d'un seul passage sur les armées changerait des valeurs (chaque camp est
-  compté quand on le demande, les armées bougent entre deux demandes).
+  compté quand on le demande, les armées bougent entre deux demandes). **Fait le 28/11/2026 avec l’accord du joueur.**
 - Les chemins des armées (`order_move`, `road_route` : ~7 %, `engine/chemins.rs`) n'ont pas été touchés (autre
   chantier).
 - `compute_income` (~11 %) : une version en flottants de `node_output` / `node_extra` serait exacte (petits entiers) mais
   demande de récrire `node_extra` (aussi lu par la vue).
 - Pas de mesure sur Raspberry Pi.
+
+#### Suite : départage, repères, forces en un passage (28/11/2026)
+
+Le joueur a donné son accord pour les pistes qui changent un peu les parties. **Fait** :
+- **Départage des chemins sur l'eau** (`marine::Seaux`) : à f égal, la case au g le plus grand sort d'abord (puis le plus
+  petit numéro) : en pleine mer, où l'heuristique est exacte, la recherche va droit au but au lieu de parcourir tout le
+  plateau de cases à f égal. Le chemin reste le plus court ; son tracé peut changer.
+- **Repères** (`marine::reperes`, heuristique « ALT ») : le plafond de 400 000 cases étant levé (marine), les longs
+  trajets qu'une terre barre (Méditerranée → Baltique, golfe du Mexique → Saint-Laurent) parcouraient des centaines de
+  milliers de cases : 36 % des instructions des trois premiers mois sur la carte Monde, quand toutes les IA signent leurs
+  accords commerciaux. Chaque cadre (une partie de la carte Monde, ou toute une carte de théâtre) a désormais 4 repères
+  dans sa plus grande étendue d'eau (le premier en haut du cadre, chacun des suivants le plus loin des précédents) et la
+  distance sur l'eau de chacun à chaque case (u16, Dijkstra par seaux, une fois par cadre au premier chemin cherché :
+  ~0,25 s pour les trois parties de la carte Monde, ~19 Mo). L'heuristique est le maximum de la distance à vol d'oiseau et
+  de |d(repère, case) − d(repère, but)| : jamais plus que la vraie distance, cohérente, donc le chemin reste le plus court
+  (essai `chemin_mer_reste_le_plus_court` contre une recherche simple : Marseille → Stockholm, Venise (du quai) → Brest,
+  Québec → La Havane, Lisbonne → Riga, La Nouvelle-Orléans → Boston, Bombay → Calcutta). La file accepte maintenant un f
+  au-delà de ses 32 seaux (`loin`) : les premiers pas d'un départ à terre, que les repères ne connaissent pas.
+- **Chemins des routes commerciales gardés** (`marine::chemin_mer_garde`, `GeoMap::_chemins_mer`, 1 024 au plus) : le
+  port principal d'un camp vers la case de départ d'une route maritime revient pour chacun de ses accords (sans effet
+  sur les résultats).
+- **Forces des camps en un passage** (`Game::faction_power`) : au premier appel d'un quart de journée, les forces de
+  tous les camps d'un seul passage sur les armées et les places (pour chaque camp, même somme dans le même ordre) ;
+  avant, chaque camp était compté au moment de sa propre demande. En moyenne 47 camps sur 52 sont demandés par quart
+  de journée sur la carte Monde : le gain est d'éviter 52 passages sur toutes les armées. Essai
+  `les_forces_des_camps_d_un_seul_passage` (`tests/monde.rs`).
+
+**Mesures** (Monde, partie de 1700, le joueur en France, banc `banc_tours_des_ia`). Instructions (callgrind, création de
+la partie et trois premiers mois, carte relue du cache comprise) : avant ces deux chantiers 45,7 milliards ; après la
+marine seule 50,4 (les routes longues et entre théâtres se cherchent désormais jusqu'au bout) ; après la marine et la
+vitesse 40,0 (−12,5 % sur l’avant ; les repères y comptent pour 2,0 milliards, une fois). Temps (`--release`, six mois,
+les binaires lancés l'un après l'autre sur cette machine partagée, charge 2 à 3) : avant 2,41 et 2,35 s par tour des IA
+(moyenne des six mois), marine seule 2,40 s, après 2,18 et 2,15 s (−9 %). Les références de tests ne bougent pas avec
+ces changements (seules les parties de la carte Monde, qui n'ont pas de référence d'empreinte, changent : le banc donne
+une autre empreinte).
+
+**Pas fait** : les structures typées au lieu des `Val` (non demandé). Le reste du profil est plat (IA militaire 9 %,
+économie 8 %, revenus 7 %, choix des cibles 6 %, recherches de clés 12 % réparties partout).

@@ -617,37 +617,40 @@ impl Game {
     // engine.py, lignes 1829 à 1837
     pub fn faction_power(&self, code: &str) -> f64 {
         let k = py::int(self.t * 4.0);
-        {
-            let mut c = self._forces.borrow_mut();
-            if c.as_ref().map_or(true, |c| c.0 != k) {
-                *c = Some((k, HashMap::default()));
-            }
-            if let Some(p) = c.as_ref().unwrap().1.get(code) {
-                return *p;
-            }
+        if self._forces.borrow().as_ref().map_or(true, |c| c.0 != k) {
+            let p = self._faction_power();
+            *self._forces.borrow_mut() = Some((k, p));
         }
-        let p = self._faction_power(code);
-        self._forces.borrow_mut().as_mut().unwrap().1.insert(code.to_string(), p);
-        p
+        self._forces.borrow().as_ref().unwrap().1.get(code).copied().unwrap_or(0.0)
     }
 
-    /// Python : `_faction_power(self, code)`.
+    /// Python : `_faction_power(self, code)`, pour tous les camps d'un seul passage sur les armées et les places (accord
+    /// du joueur, 28/11/2026) : chaque camp est compté au moment de la première demande du quart de journée, plus au
+    /// moment de la sienne (les armées bougent entre deux demandes). Pour chaque camp, même somme dans le même ordre.
     // engine.py, lignes 1839 à 1850
-    pub fn _faction_power(&self, code: &str) -> f64 {
-        let mut p = 0.0;
+    pub fn _faction_power(&self) -> HashMap<String, f64, py::Fx> {
+        let mut out: HashMap<String, f64, py::Fx> = HashMap::default();
         for a in self.armies.values() {
-            if a.at_is("owner", &code) {
-                p += self.army_power(&a, "Plaine");
+            let o = a.at("owner");
+            if o.is_str() {
+                *out.entry(o.string()).or_insert(0.0) += self.army_power(&a, "Plaine");
             }
         }
-        let mut mk: Option<f64> = None;
-        for n in self.owned(code) {
+        let camps: Vec<(String, Vec<Val>)> = {
+            let p = self.proprios();
+            // (les camps seulement : on ne demande jamais les forces des places neutres)
+            p.par_camp.iter().filter(|(o, _)| self.factions.has(&***o)).map(|(o, ix)| (o.to_string(), ix.iter().map(|&i| p.vus[i].clone()).collect())).collect()
+        };
+        for (code, places) in camps {
             // les armes de la milice : les mêmes dans toutes ses places
-            let m = *mk.get_or_insert_with(|| self.milice_k(code));
-            let gar = py::sum(n.at("garrison").iter().map(|r| self.reg_power(code, &r, "Plaine", 1.0, false, &Val::None)).collect::<Vec<_>>());
-            p += n.atf("milice") * R::MILICE_POWER * m * 0.5 + gar;
+            let m = self.milice_k(&code);
+            let p = out.entry(code.clone()).or_insert(0.0);
+            for n in places {
+                let gar = py::sum(n.at("garrison").iter().map(|r| self.reg_power(&code, &r, "Plaine", 1.0, false, &Val::None)).collect::<Vec<_>>());
+                *p += n.atf("milice") * R::MILICE_POWER * m * 0.5 + gar;
+            }
         }
-        p
+        out
     }
 
     /// Python : `army_pos_node(self, a)`.

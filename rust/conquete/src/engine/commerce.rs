@@ -148,7 +148,7 @@ fn ports_par_camp(g: &Game) -> HashMap<String, Vec<i64>> {
 fn port_relie(geo: &GeoMap, ports: &[i64], c: (i64, i64), depuis: bool) -> Option<(i64, Vec<(i64, i64)>)> {
     ports.iter().take(3).find_map(|&n| {
         let cp = M::case_port(geo, n)?;
-        let ch = if depuis { M::chemin_mer(geo, c, cp)? } else { [vec![cp], M::chemin_mer(geo, cp, c)?].concat() };
+        let ch = if depuis { M::chemin_mer_garde(geo, c, cp)?.to_vec() } else { [vec![cp], M::chemin_mer_garde(geo, cp, c)?.to_vec()].concat() };
         Some((n, ch))
     })
 }
@@ -188,8 +188,8 @@ fn tracer(g: &Game, pa: &[i64], pb: &[i64], a: &str, b: &str) -> Option<(i64, i6
         for &x in &xs {
             for &y in &ys {
                 if let (Some(cx), Some(cy)) = (M::case_port(geo, x), M::case_port(geo, y)) {
-                    if let Some(ch) = M::chemin_mer(geo, cx, cy) {
-                        let mut ch = ch;
+                    if let Some(ch) = M::chemin_mer_garde(geo, cx, cy) {
+                        let mut ch = ch.to_vec();
                         ch.insert(0, cx);
                         return Some((x, y, ch, None));
                     }

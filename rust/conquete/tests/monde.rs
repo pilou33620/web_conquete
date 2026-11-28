@@ -339,3 +339,23 @@ fn refaire_monde() {
     let chemin = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/references/monde.json");
     std::fs::write(chemin, json::dumps(&releve_monde()) + "\n").unwrap();
 }
+
+/// Les forces des camps, comptées d'un seul passage pour tous (faction_power, accord du joueur du 28/11/2026) : pour chaque
+/// camp, la somme de ses armées et de ses places, comme camp par camp (Python : `_faction_power`).
+#[test]
+fn les_forces_des_camps_d_un_seul_passage() {
+    let mut g = Game::new(carte(VERSION_MONDE), "FR", &Val::from("normal"), &Val::from(13), &Val::from("1700"));
+    g.ais.clear();
+    jouer_mois(&mut g);
+    *g._forces.borrow_mut() = None; // (pas les forces gardées d'avant la fin du mois)
+    for code in g.factions.keys() {
+        let code = code.string();
+        let mut p: f64 = g.armies.values().iter().filter(|a| a.at("owner") == code.as_str()).map(|a| g.army_power(a, "Plaine")).sum();
+        for n in g.owned(&code) {
+            let gar: f64 = n.at("garrison").iter().map(|r| g.reg_power(&code, &r, "Plaine", 1.0, false, &Val::None)).sum();
+            p += n.atf("milice") * R::MILICE_POWER * g.milice_k(&code) * 0.5 + gar;
+        }
+        let f = g.faction_power(&code);
+        assert!((f - p).abs() <= 1e-9 * p.abs().max(1.0), "{code} : {f} au lieu de {p}");
+    }
+}
