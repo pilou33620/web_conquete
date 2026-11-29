@@ -112,21 +112,30 @@ fn etendues(geo: &GeoMap) -> Option<&Vec<u32>> {
         .as_ref()
 }
 
-/// La file de chemin_mer : les cases sortent par (f, numéro) croissants, comme d'un tas de paires (f, numéro), mais
-/// rangées par f dans 32 seaux (petits tas de numéros) : l'heuristique est cohérente, un f poussé n'est jamais plus petit
-/// que le dernier sorti, ni plus grand de plus de 28 (un pas de 14, l'heuristique qui change de 14 au plus).
+/// La file de chemin_mer : les cases sortent par f croissant, et à f égal par g (le coût déjà parcouru) décroissant, puis
+/// par numéro croissant, rangées par f dans 32 seaux (petits tas de (g, numéro)) : l'heuristique est cohérente, un f poussé
+/// n'est jamais plus petit que le dernier sorti, ni (d'une case d'eau à sa voisine) plus grand de plus de 28 (un pas de
+/// 14, l'heuristique qui change de 14 au plus) ; seuls les premiers pas d'un départ à terre peuvent aller plus loin
+/// (`loin`, versé dans les seaux quand leur f approche). Départager par le g le plus grand va droit au but en pleine mer,
+/// où l'heuristique est exacte et où tout un plateau de cases a le même f ; le chemin reste le plus court, mais pas
+/// toujours du même tracé qu'avant (accord du joueur, 28/11/2026).
 struct Seaux {
-    seaux: Vec<BinaryHeap<Reverse<u32>>>,
+    seaux: Vec<BinaryHeap<(u32, Reverse<u32>)>>,
+    loin: BinaryHeap<Reverse<(u32, u32, u32)>>,
     f: u32,
     n: usize,
 }
 impl Seaux {
     fn new(f: u32) -> Seaux {
-        Seaux { seaux: (0..32).map(|_| BinaryHeap::new()).collect(), f, n: 0 }
+        Seaux { seaux: (0..32).map(|_| BinaryHeap::new()).collect(), loin: BinaryHeap::new(), f, n: 0 }
     }
-    fn push(&mut self, f: u32, c: u32) {
-        assert!(self.f <= f && f < self.f + 32, "chemin_mer : heuristique incohérente");
-        self.seaux[(f & 31) as usize].push(Reverse(c));
+    fn push(&mut self, f: u32, g: u32, c: u32) {
+        assert!(self.f <= f, "chemin_mer : heuristique incohérente");
+        if f < self.f + 32 {
+            self.seaux[(f & 31) as usize].push((g, Reverse(c)));
+        } else {
+            self.loin.push(Reverse((f, g, c)));
+        }
         self.n += 1;
     }
     fn pop(&mut self) -> Option<(u32, u32)> {
@@ -134,17 +143,120 @@ impl Seaux {
             return None;
         }
         loop {
-            if let Some(Reverse(c)) = self.seaux[(self.f & 31) as usize].pop() {
+            if let Some((_, Reverse(c))) = self.seaux[(self.f & 31) as usize].pop() {
                 self.n -= 1;
                 return Some((self.f, c));
             }
             self.f += 1;
+            while let Some(&Reverse((f, g, c))) = self.loin.peek() {
+                if f >= self.f + 32 {
+                    break;
+                }
+                self.loin.pop();
+                self.seaux[(f & 31) as usize].push((g, Reverse(c)));
+            }
         }
     }
 }
 
-/// Plus court chemin sur l'eau, d'une case à l'autre (8 voisins, A*) : les cases à parcourir sans celle du départ, ou
-/// None. La case de départ peut être à terre (une flotte au quai), pas celle d'arrivée.
+/// Nombre de repères par cadre (voir reperes).
+const REPERES: usize = 4;
+
+/// Les repères de chemin_mer dans un cadre (une partie de la carte monde, ou toute la carte) : quelques cases de sa plus
+/// grande étendue d'eau, chacune la plus éloignée des précédentes, et la distance sur l'eau (mêmes pas que chemin_mer) de
+/// chacune à chaque case du cadre, u16::MAX hors de son étendue. Ils donnent à chemin_mer une heuristique bien meilleure
+/// que la distance à vol d'oiseau quand une terre barre le chemin (de la Méditerranée à la Baltique, du golfe du Mexique
+/// au Saint-Laurent) : |d(repère, case) − d(repère, but)| ne dépasse jamais la vraie distance (inégalité triangulaire),
+/// et reste cohérente. Faits une fois par cadre, au premier chemin cherché : (x0, y0, largeur, distances).
+fn reperes(geo: &GeoMap, partie: Option<usize>) -> Rc<(i64, i64, i64, Vec<Vec<u16>>)> {
+    let k = partie.unwrap_or(usize::MAX);
+    if let Some(r) = geo._reperes_mer.borrow().get(&k) {
+        return r.clone();
+    }
+    let (ox, oy, pw, ph) = match partie.map(|i| &geo.parties[i]) {
+        Some(p) => (p.ox, p.oy, p.W, p.H),
+        None => (0, 0, geo.W, geo.H),
+    };
+    let mut ds: Vec<Vec<u16>> = vec![];
+    if let Some(num) = etendues(geo) {
+        let glob = |l: usize| ((oy + l as i64 / pw) * geo.W + ox + l as i64 % pw) as usize;
+        let taille = (pw * ph) as usize;
+        // la plus grande étendue du cadre, et sa première case
+        let mut compte: HashMap<u32, (usize, usize)> = HashMap::new();
+        for l in 0..taille {
+            let e = num[glob(l)];
+            if e > 0 {
+                compte.entry(e).or_insert((0, l)).0 += 1;
+            }
+        }
+        if let Some((_, &(_, l0))) = compte.iter().max_by_key(|(e, (n, _))| (*n, Reverse(**e))) {
+            // distances sur l'eau d'une case du cadre à toutes les autres (Dijkstra, 8 voisins, pas de 10 et 14 : une file
+            // de 32 seaux par distance suffit)
+            let eau: Vec<bool> = (0..taille).map(|l| geo.terrain[glob(l)] as i64 <= T_EAU).collect();
+            let (pw2, ph2) = (pw.min(geo.W - ox), ph.min(geo.H - oy)); // (le cadre ramené à la carte)
+            let distances = |l0: usize| {
+                let mut d = vec![u32::MAX; taille];
+                let mut seaux: Vec<Vec<u32>> = vec![vec![]; 32];
+                let (mut dc, mut reste) = (0u32, 1usize);
+                d[l0] = 0;
+                seaux[0].push(l0 as u32);
+                while reste > 0 {
+                    let seau = std::mem::take(&mut seaux[(dc & 31) as usize]);
+                    reste -= seau.len();
+                    for l in seau {
+                        let l = l as usize;
+                        if d[l] != dc {
+                            continue;
+                        }
+                        let (x, y) = ((l as i64) % pw, (l as i64) / pw);
+                        for (dx, dy, pas) in [(1, 0, 10), (-1, 0, 10), (0, 1, 10), (0, -1, 10), (1, 1, 14), (1, -1, 14), (-1, 1, 14), (-1, -1, 14)] {
+                            let (nx, ny) = (x + dx, y + dy);
+                            if nx < 0 || ny < 0 || nx >= pw2 || ny >= ph2 {
+                                continue;
+                            }
+                            let v = (ny * pw + nx) as usize;
+                            if !eau[v] || dc + pas >= d[v] {
+                                continue;
+                            }
+                            d[v] = dc + pas;
+                            seaux[((dc + pas) & 31) as usize].push(v as u32);
+                            reste += 1;
+                        }
+                    }
+                    dc += 1;
+                }
+                d
+            };
+            // chaque repère : la case la plus éloignée des précédents (le premier : la première case de l'étendue, en haut
+            // du cadre)
+            let mut loin: Vec<u32> = vec![];
+            for i in 0..REPERES {
+                let l = if i == 0 { l0 } else {
+                    let Some(l) = (0..taille).filter(|&l| loin[l] != u32::MAX).max_by_key(|&l| (loin[l], Reverse(l))) else { break };
+                    l
+                };
+                let d = distances(l);
+                if i == 0 {
+                    loin = d.clone();
+                } else {
+                    for (m, &x) in loin.iter_mut().zip(&d) {
+                        *m = (*m).min(x);
+                    }
+                }
+                // (une distance qui ne tient pas sur 16 bits : repère écarté, l'heuristique resterait juste sans lui)
+                if d.iter().all(|&x| x == u32::MAX || x < u16::MAX as u32) {
+                    ds.push(d.iter().map(|&x| x.min(u16::MAX as u32) as u16).collect());
+                }
+            }
+        }
+    }
+    let r = Rc::new((ox, oy, pw, ds));
+    geo._reperes_mer.borrow_mut().insert(k, r.clone());
+    r
+}
+
+/// Plus court chemin sur l'eau, d'une case à l'autre (8 voisins, A* guidé par les repères du cadre) : les cases à
+/// parcourir sans celle du départ, ou None. La case de départ peut être à terre (une flotte au quai), pas celle d'arrivée.
 pub fn chemin_mer(geo: &GeoMap, de: (i64, i64), vers: (i64, i64)) -> Option<Vec<(i64, i64)>> {
     if !est_mer(geo, vers.0, vers.1) {
         return None;
@@ -182,9 +294,23 @@ pub fn chemin_mer(geo: &GeoMap, de: (i64, i64), vers: (i64, i64)) -> Option<Vec<
         }
     }
     let borne = (cadre.0.max(0), cadre.1.max(0), cadre.2.min(geo.W), cadre.3.min(geo.H));
+    // l'heuristique : la distance à vol d'oiseau (8 voisins), ou mieux celle que donnent les repères du cadre
+    let rep = if etendues(geo).is_some() && (partie.is_some() || geo.parties.is_empty()) { Some(reperes(geo, partie)) } else { None };
+    let local = |c: usize, r: &(i64, i64, i64, Vec<Vec<u16>>)| (((c as i64 / w) - r.1) * r.2 + (c as i64 % w) - r.0) as usize;
+    let cible: Vec<u16> = rep.as_ref().map_or(vec![], |r| r.3.iter().map(|d| d[local(but, r)]).collect());
     let h = |c: usize| {
         let (dx, dy) = (((c as i64 % w) - vers.0).unsigned_abs() as u32, ((c as i64 / w) - vers.1).unsigned_abs() as u32);
-        10 * dx.max(dy) + 4 * dx.min(dy)
+        let mut v = 10 * dx.max(dy) + 4 * dx.min(dy);
+        if let Some(r) = &rep {
+            let l = local(c, r);
+            for (d, &b) in r.3.iter().zip(&cible) {
+                let a = d[l];
+                if a != u16::MAX && b != u16::MAX {
+                    v = v.max((a as i32 - b as i32).unsigned_abs());
+                }
+            }
+        }
+        v
     };
     TAMPON.with(|t| {
         let mut t = t.borrow_mut();
@@ -204,8 +330,9 @@ pub fn chemin_mer(geo: &GeoMap, de: (i64, i64), vers: (i64, i64)) -> Option<Vec<
         let mut tas = Seaux::new(h(s));
         cout[s] = 0;
         marque[s] = num;
-        tas.push(h(s), s as u32);
-        let mut vus = 0;
+        tas.push(h(s), 0, s as u32);
+        // (pas de plafond de cases parcourues : l'étendue d'eau de l'arrivée est celle du départ, la recherche finit par la
+        // trouver ; un très long trajet, des Antilles à Québec, passait les 400 000 cases et la route commerciale manquait)
         while let Some((f, c)) = tas.pop() {
             let c = c as usize;
             if c == but {
@@ -217,10 +344,6 @@ pub fn chemin_mer(geo: &GeoMap, de: (i64, i64), vers: (i64, i64)) -> Option<Vec<
                 }
                 out.reverse();
                 return Some(out);
-            }
-            vus += 1;
-            if vus > 400_000 {
-                return None;
             }
             if f != cout[c] + h(c) {
                 // (case déjà sortie par un meilleur chemin : l'heuristique est cohérente, ses voisins n'y gagneraient rien)
@@ -242,12 +365,28 @@ pub fn chemin_mer(geo: &GeoMap, de: (i64, i64), vers: (i64, i64)) -> Option<Vec<
                     marque[v] = num;
                     cout[v] = nc;
                     venu[v] = c as u32;
-                    tas.push(nc + h(v), v as u32);
+                    tas.push(nc + h(v), nc, v as u32);
                 }
             }
         }
         None
     })
+}
+
+/// chemin_mer, gardé sur la carte (la géographie ne change pas) : pour les routes commerciales, dont les bouts reviennent
+/// souvent (le port principal d'un camp vers la case de départ d'une route maritime, pour chacun de ses accords ; une
+/// route refaite quand un port change de main). Au plus 1 024 chemins gardés (la garde se vide au-delà).
+pub fn chemin_mer_garde(geo: &GeoMap, de: (i64, i64), vers: (i64, i64)) -> Option<Rc<Vec<(i64, i64)>>> {
+    if let Some(c) = geo._chemins_mer.borrow().get(&(de, vers)) {
+        return c.clone();
+    }
+    let c = chemin_mer(geo, de, vers).map(Rc::new);
+    let mut garde = geo._chemins_mer.borrow_mut();
+    if garde.len() >= 1024 {
+        garde.clear();
+    }
+    garde.insert((de, vers), c.clone());
+    c
 }
 
 /// La case d'eau la plus proche d'un point (à moins de r cases), ou None.

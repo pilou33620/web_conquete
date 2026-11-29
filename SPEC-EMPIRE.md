@@ -622,13 +622,14 @@ chantier dès le premier mois), `tours.json` (vue et `rules_payload`), `serveur.
 **Écarts, raccourcis** :
 - ~~Sur les théâtres seulement~~ : l'Aquitaine a désormais routes, corsaires et marché (voir « Suite » plus bas) ; ni
   comptoirs ni plantations.
-- Le revenu est un taux par jour refait chaque mois (comme le reste de l'économie), pas une somme versée au 1er.
-- Une route ne relie que deux ports d'un même théâtre ; pas de route Europe–Amérique par la haute mer.
-- Les corsaires ne pillent que les routes (pas les comptoirs) ; un corsaire du joueur ne va pas seul sur les routes : on
-  le mène sur le ruban de la route.
-- Les comptoirs de la carte monde seulement (les théâtres coloniaux joués à part n'en ont pas) ; les plantations
-  produisent partout hors d'Europe.
-- L'IA ne ramène pas ses flottes d'expédition en Europe ; elle n'arme pas de corsaire contre le joueur plus qu'un autre.
+- ~~Le revenu est un taux par jour refait chaque mois~~ : refait chaque jour (voir « Marine et commerce » plus bas).
+- ~~Une route ne relie que deux ports d'un même théâtre~~ : elle relie deux théâtres par leur route maritime (plus bas).
+- ~~Les corsaires ne pillent que les routes (pas les comptoirs)~~ : ils pillent aussi les comptoirs (plus bas) ; un
+  corsaire du joueur ne va pas seul sur les routes : on le mène sur le ruban de la route.
+- ~~Les comptoirs de la carte monde seulement~~ : les théâtres coloniaux joués à part ont les leurs (plus bas) ; les
+  plantations produisent partout hors d'Europe.
+- ~~L'IA ne ramène pas ses flottes d'expédition en Europe~~ : elle les ramène (plus bas) ; elle n'arme pas de corsaire
+  contre le joueur plus qu'un autre.
 - ~~Le moteur d'armée ne fait pas « arriver » sur une place une armée posée sur la case même de la place~~ : corrigé (voir
   « Suite » plus bas) ; l'essai de la traversée débarque sur la case de la place.
 
@@ -711,6 +712,54 @@ la branche sans ces changements, même suivi ; revenu brut en livres par jour, h
 Les parties divergent vite (guerres, camps disparus : guerres déclarées 27,5 → 23 en moyenne, trésor et hommes de fin
 très différents d'une graine à l'autre), les écarts de revenu moyen sont du bruit ; l'effet propre du commerce reste sous
 3 % du revenu de chaque camp, loin des 15 % : les chiffres des théâtres sont gardés pour l'Aquitaine.
+
+#### Marine et commerce : manques comblés — 28/11/2026
+
+**Fait** (`engine/marine.rs`, `engine/commerce.rs`, `ai/commerce.rs`, `geo.rs`, une ligne dans `Game::new_day`, page
+`hex/marine.js` et `flottes.js`) :
+- **Longs trajets** : `marine::chemin_mer` n'a plus de plafond de 400 000 cases parcourues. Les étendues d'eau
+  (`GeoMap::_etendues`) disent déjà qu'une arrivée d'une autre eau ne se joint pas ; dans la même eau, la recherche finit
+  toujours par trouver. Avant, Antilles → Québec (le golfe du Mexique, l'Atlantique, le Saint-Laurent) échouait : pas
+  de route commerciale entre les deux.
+- **Routes entre théâtres** (carte Monde) : sans théâtre où les deux camps ont un port relié par l'eau, la route d'un
+  accord passe d'un théâtre de l'un (celui de sa capitale d'abord) à un théâtre de l'autre par la route maritime qui les
+  relie (`geo.routes_mer`, `europe-amerique`, `amerique-inde`…) : chemin du port de départ à la case de départ de la
+  route maritime, puis de sa case d'arrivée au port d'arrivée. La route garde `saut` (le rang dans le chemin de la case
+  d'arrivée de la route maritime) ; la vue `routes_mer[]` le donne, et la page coupe le ruban à ce rang (`routesMer`).
+  Elle rapporte comme une autre (même valeur), se coupe par blocus, flotte ennemie ou corsaire sur l'un des deux
+  morceaux (la traversée hors carte, elle, ne se coupe pas : rien n'y est visible).
+- **Comptoirs hors de la carte Monde** : chaque théâtre colonial joué à part pose les siens (`GeoMap::poser_comptoirs`,
+  `geo::COMPTOIRS` : ceux de l'Amérique et de l'Inde, Mogador en Europe, et dix nouveaux sur les côtes des petits
+  théâtres : Sierra Leone et Côte de l'Or (ivoire), Pernambouc (sucre), Baie de Tous les Saints (tabac), Rio de Janeiro
+  (café), Île de Mozambique (ivoire), Zanzibar (épices), Détroit de Malacca et Moluques (épices), Rade de Batavia (café)).
+  La carte Monde n'a pas ces côtes : ses comptoirs ne changent pas (`monde.json` inchangée). `/api/map` d'un théâtre qui
+  en a porte `comptoirs` ; une ancienne sauvegarde d'un théâtre (liste vide) reçoit les comptoirs de sa carte. L'Aquitaine
+  n'en a pas (aucune côte lointaine).
+- **Corsaires sur les comptoirs** : un corsaire (ordre `corsaire`, cible = un camp) sur un comptoir pille les marchands de
+  sa cible qui y sont : leur vente est perdue, il en prend `CORSAIRE_PART` (dans `_mer.corsaires`) ; chaque mois,
+  `CORSAIRE_PRISE` de chances par flotte pillée de lui prendre une flûte (elle passe au corsaire ; la flotte marchande
+  sans navire disparaît), et le risque d'incident comme sur une route. Vue : `comptoirs[].pille` ; la page affiche
+  « pillé ». L'IA corsaire va sur une route de sa cible, sinon sur un comptoir où elle a des marchands
+  (`commerce::comptoir_pille` dit qu'elle y pille déjà).
+- **Retour des expéditions** (`ai/commerce.rs` `retours`, carte Monde) : une flotte de guerre de l'IA sans ordre ni armée
+  à bord, dans un théâtre où son camp n'a aucun port et où aucune de ses colonies n'est en guerre, rentre par la route
+  maritime vers le théâtre de sa capitale (puis `ai/marine.rs` la mène au port). Sans marque sur la flotte : les
+  anciennes sauvegardes en profitent.
+- **Revenu juste** : `commerce::revenus` (routes ouvertes, comptoirs tenus et pillés, plantations vendues, part des
+  corsaires, marché) se refait **chaque jour**, au début du jour (`Game::new_day`), juste avant `compute_income`, qui le
+  lit et que le moteur refait déjà chaque jour ; le trésor reçoit ce taux jour après jour. Une route coupée le 10 cesse de
+  rapporter le 11, une route ouverte le 10 rapporte dès le 11 (avant : le taux du 1er valait pour tout le mois, quoi qu'il
+  arrive). C'est la solution la plus simple qui soit juste : pas de compte à tenir à part, pas de somme versée en fin de
+  mois. Le prix des denrées suit l'offre du jour (refait avec le revenu). Coût : 0,65 ms par jour sur la carte Monde
+  (557 routes en 1700 après trois mois), soit ~20 ms par mois, après avoir relevé une fois par appel les flottes qui
+  peuvent couper une route (`armees_en_mer`, sans rien changer aux résultats). Le chemin des routes, lui, reste cherché au
+  mois (`mois`), à l'accord ou quand un port change de main.
+
+**Essais** : `tests/commerce.rs` (`un_long_trajet_des_antilles_a_quebec` : chemin des Antilles à Québec et route
+commerciale entre les deux, en échec avant ; `une_route_commerciale_relie_deux_theatres` : France–Amérique britannique,
+saut au bon rang, morceaux case à case, vue, coupée par un corsaire ; `le_revenu_de_la_mer_suit_les_routes_du_jour` ;
+`un_corsaire_pille_un_comptoir` ; `l_ia_ramene_sa_flotte_d_expedition`), `tests/theatres.rs` (les comptoirs de chaque
+théâtre, en mer et joints par un de ses ports), `tests/marine.test.mjs` (ruban coupé au `saut`).
 
 #### Page (P3) — 23/11/2026
 
@@ -1066,11 +1115,12 @@ rien refaire, `tests/references/*` identiques à l'octet.
 **Pas atteint** : la cible de 1,5 s sur la carte Monde (2,45 s). **Pistes non faites** :
 - `chemin_mer` coûte encore ~0,16 s par tour sur la carte Monde (0,09 s en Europe) : à f égal, la recherche sort la
   plus petite case d'abord et parcourt tout le plateau de cases à f égal (en pleine mer, l'heuristique est exacte).
-  Départager par le g le plus grand irait dix fois plus vite, mais change le tracé des routes : interdit ici.
+  Départager par le g le plus grand irait dix fois plus vite, mais change le tracé des routes : interdit ici. **Fait le
+  28/11/2026 avec l’accord du joueur** (voir la suite plus bas).
 - Les dict de `Val` : 20 à 25 % des instructions restent des recherches de clé par texte et des comptes de références.
   Le vrai gain serait des structures typées pour les places, armées et camps (gros chantier : sauvegardes, vues).
 - `faction_power` : compter tous les camps d'un seul passage sur les armées changerait des valeurs (chaque camp est
-  compté quand on le demande, les armées bougent entre deux demandes).
+  compté quand on le demande, les armées bougent entre deux demandes). **Fait le 28/11/2026 avec l’accord du joueur.**
 - Les chemins des armées (`order_move`, `road_route` : ~7 %, `engine/chemins.rs`) n'ont pas été touchés (autre
   chantier).
 - `compute_income` (~11 %) : une version en flottants de `node_output` / `node_extra` serait exacte (petits entiers) mais
@@ -1143,3 +1193,41 @@ jouée), armée posée dans un bois (clairière), colonne sur l'hexagone de Pari
   sont ceux de sa dernière vue (ou des flottes proches de l'état d'avant), pas forcément ceux qui ont combattu jusqu'au bout.
 - Mesures de fluidité non refaites (rendu logiciel seulement) : une clairière ou une place dont le niveau change refait le
   décor du moteur (`majEtat`), comme un chantier qui commence.
+
+#### Suite : départage, repères, forces en un passage (28/11/2026)
+
+Le joueur a donné son accord pour les pistes qui changent un peu les parties. **Fait** :
+- **Départage des chemins sur l'eau** (`marine::Seaux`) : à f égal, la case au g le plus grand sort d'abord (puis le plus
+  petit numéro) : en pleine mer, où l'heuristique est exacte, la recherche va droit au but au lieu de parcourir tout le
+  plateau de cases à f égal. Le chemin reste le plus court ; son tracé peut changer.
+- **Repères** (`marine::reperes`, heuristique « ALT ») : le plafond de 400 000 cases étant levé (marine), les longs
+  trajets qu'une terre barre (Méditerranée → Baltique, golfe du Mexique → Saint-Laurent) parcouraient des centaines de
+  milliers de cases : 36 % des instructions des trois premiers mois sur la carte Monde, quand toutes les IA signent leurs
+  accords commerciaux. Chaque cadre (une partie de la carte Monde, ou toute une carte de théâtre) a désormais 4 repères
+  dans sa plus grande étendue d'eau (le premier en haut du cadre, chacun des suivants le plus loin des précédents) et la
+  distance sur l'eau de chacun à chaque case (u16, Dijkstra par seaux, une fois par cadre au premier chemin cherché :
+  ~0,25 s pour les trois parties de la carte Monde, ~19 Mo). L'heuristique est le maximum de la distance à vol d'oiseau et
+  de |d(repère, case) − d(repère, but)| : jamais plus que la vraie distance, cohérente, donc le chemin reste le plus court
+  (essai `chemin_mer_reste_le_plus_court` contre une recherche simple : Marseille → Stockholm, Venise (du quai) → Brest,
+  Québec → La Havane, Lisbonne → Riga, La Nouvelle-Orléans → Boston, Bombay → Calcutta). La file accepte maintenant un f
+  au-delà de ses 32 seaux (`loin`) : les premiers pas d'un départ à terre, que les repères ne connaissent pas.
+- **Chemins des routes commerciales gardés** (`marine::chemin_mer_garde`, `GeoMap::_chemins_mer`, 1 024 au plus) : le
+  port principal d'un camp vers la case de départ d'une route maritime revient pour chacun de ses accords (sans effet
+  sur les résultats).
+- **Forces des camps en un passage** (`Game::faction_power`) : au premier appel d'un quart de journée, les forces de
+  tous les camps d'un seul passage sur les armées et les places (pour chaque camp, même somme dans le même ordre) ;
+  avant, chaque camp était compté au moment de sa propre demande. En moyenne 47 camps sur 52 sont demandés par quart
+  de journée sur la carte Monde : le gain est d'éviter 52 passages sur toutes les armées. Essai
+  `les_forces_des_camps_d_un_seul_passage` (`tests/monde.rs`).
+
+**Mesures** (Monde, partie de 1700, le joueur en France, banc `banc_tours_des_ia`). Instructions (callgrind, création de
+la partie et trois premiers mois, carte relue du cache comprise) : avant ces deux chantiers 45,7 milliards ; après la
+marine seule 50,4 (les routes longues et entre théâtres se cherchent désormais jusqu'au bout) ; après la marine et la
+vitesse 40,0 (−12,5 % sur l’avant ; les repères y comptent pour 2,0 milliards, une fois). Temps (`--release`, six mois,
+les binaires lancés l'un après l'autre sur cette machine partagée, charge 2 à 3) : avant 2,41 et 2,35 s par tour des IA
+(moyenne des six mois), marine seule 2,40 s, après 2,18 et 2,15 s (−9 %). Les références de tests ne bougent pas avec
+ces changements (seules les parties de la carte Monde, qui n'ont pas de référence d'empreinte, changent : le banc donne
+une autre empreinte).
+
+**Pas fait** : les structures typées au lieu des `Val` (non demandé). Le reste du profil est plat (IA militaire 9 %,
+économie 8 %, revenus 7 %, choix des cibles 6 %, recherches de clés 12 % réparties partout).

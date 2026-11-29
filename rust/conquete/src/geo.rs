@@ -143,7 +143,8 @@ pub const ROUTES_MER: &[((&str, f64, f64), (&str, f64, f64), i64, &str, &str)] =
     (("amerique", 7.6, -52.5), ("inde", 6.2, 92.5), 5, "vers l'Inde", "vers l'Amérique"),
 ];
 /// Les comptoirs en mer (le commerce, SPEC-EMPIRE module 7) : (id, nom, théâtre, lat, lon d'une côte, denrée) ; le comptoir
-/// est sur la case d'océan la plus proche. Les denrées d'après les productions d'époque.
+/// est sur la case d’océan la plus proche. Les denrées d’après les productions d’époque. Chaque carte pose ceux de ses
+/// théâtres (la carte monde : Amérique, Europe, Inde ; un théâtre joué à part : les siens).
 pub const COMPTOIRS: &[(&str, &str, &str, f64, f64, &str)] = &[
     ("antilles", "Îles du Vent", "amerique", 14.6, -61.0, "sucre"),
     ("saint-domingue", "Saint-Domingue", "amerique", 19.9, -72.8, "cafe"),
@@ -155,6 +156,17 @@ pub const COMPTOIRS: &[(&str, &str, &str, f64, f64, &str)] = &[
     ("gujarat", "Golfe de Cambay", "inde", 21.2, 72.6, "indigo"),
     ("bengale", "Bouches du Gange", "inde", 21.8, 89.0, "the"),
     ("mogador", "Mogador", "europe", 31.5, -9.8, "ivoire"),
+    // (théâtres joués à part seulement : la carte monde n'a pas ces côtes)
+    ("sierra-leone", "Sierra Leone", "guinee", 8.5, -13.25, "ivoire"),
+    ("cote-de-l-or", "Côte de l'Or", "guinee", 5.1, -1.3, "ivoire"),
+    ("pernambouc", "Pernambouc", "bresil", -8.05, -34.85, "sucre"),
+    ("bahia", "Baie de Tous les Saints", "bresil", -12.95, -38.5, "tabac"),
+    ("rio", "Rio de Janeiro", "bresil", -22.9, -43.15, "cafe"),
+    ("mozambique", "Île de Mozambique", "madagascar", -15.03, 40.73, "ivoire"),
+    ("zanzibar", "Zanzibar", "madagascar", -6.16, 39.2, "epices"),
+    ("malacca", "Détroit de Malacca", "indes_orientales", 2.2, 102.25, "epices"),
+    ("batavia", "Rade de Batavia", "indes_orientales", -6.1, 106.8, "cafe"),
+    ("moluques", "Moluques", "indes_orientales", -3.7, 128.2, "epices"),
 ];
 
 /// (la carte monde) Un théâtre posé sur la grille : son décalage en cases, sa taille, sa projection, ses places.
@@ -895,6 +907,11 @@ pub struct GeoMap {
     pub _ccost: OnceCell<Vec<Option<f64>>>,
     /// Les étendues d'eau (marine::etendues) : calculées une fois, à la première recherche de chemin sur l'eau.
     pub _etendues: OnceCell<Option<Vec<u32>>>,
+    /// Les chemins sur l’eau des routes commerciales déjà cherchés (marine::chemin_mer_garde) : {(de, vers): chemin}.
+    pub _chemins_mer: RefCell<HashMap<((i64, i64), (i64, i64)), Option<std::rc::Rc<Vec<(i64, i64)>>>>>,
+    /// Les repères de chemin_mer (marine::reperes), par partie (usize::MAX : toute la carte) : (x0, y0, largeur du cadre,
+    /// distances sur l’eau de chaque repère à chaque case du cadre).
+    pub _reperes_mer: RefCell<HashMap<usize, std::rc::Rc<(i64, i64, i64, Vec<Vec<u16>>)>>>,
     /// Le calcul de crue.py (`geo._crue`), rangé sur la carte : None tant qu'il n'est pas fait.
     pub _crue: RefCell<Val>,
     /// (privé, pour la vitesse) `dept_codes[d - 1] in playable_codes` pour chaque valeur d de la grille dept (faux pour 0).
@@ -906,7 +923,8 @@ pub struct GeoMap {
     pub routes_mer: Val,
     /// Les balises d'horizon (un départ de route maritime) : [{case: [x, y], nom, route}].
     pub sorties: Val,
-    /// Les comptoirs en mer : [{id, nom, x, y, theatre, denree}] (une case d'océan).
+    /// Les comptoirs en mer : [{id, nom, x, y, theatre, denree}] (une case d’océan) ; la carte monde et les théâtres coloniaux
+    /// joués à part (pas l’Aquitaine).
     pub comptoirs: Val,
 }
 
@@ -977,6 +995,8 @@ impl GeoMap {
             _rivf: None,
             _ccost: OnceCell::new(),
             _etendues: OnceCell::new(),
+            _chemins_mer: RefCell::new(HashMap::new()),
+            _reperes_mer: RefCell::new(HashMap::new()),
             _crue: RefCell::new(Val::None),
             jouable,
             parties: vec![],
@@ -994,6 +1014,7 @@ impl GeoMap {
             g.adj.at(&e.at("a")).push(e.at("id"));
             g.adj.at(&e.at("b")).push(e.at("id"));
         }
+        g.poser_comptoirs(); // (SPEC-EMPIRE, module 7) les comptoirs d'un théâtre aux côtes lointaines, joué à part
         g
     }
 
@@ -1167,6 +1188,8 @@ impl GeoMap {
             _rivf: None,
             _ccost: OnceCell::new(),
             _etendues: OnceCell::new(),
+            _chemins_mer: RefCell::new(HashMap::new()),
+            _reperes_mer: RefCell::new(HashMap::new()),
             _crue: RefCell::new(Val::None),
             jouable,
             parties,
@@ -1183,29 +1206,33 @@ impl GeoMap {
         }
         // les routes maritimes (dans les deux sens), leurs balises d'horizon, les comptoirs
         for &((ta, la, oa), (tb, lb, ob), tours, aller, retour) in ROUTES_MER {
-            let (ca, cb) = (g.case_de_mer(ta, la, oa), g.case_de_mer(tb, lb, ob));
+            let case = |t: &str, la: f64, lo: f64| g.case_de_mer(t, la, lo).unwrap_or_else(|| panic!("pas d'océan près de ({la}, {lo}) en {t}"));
+            let (ca, cb) = (case(ta, la, oa), case(tb, lb, ob));
             for (de, vers, a, b, nom) in [(ca, cb, ta, tb, aller), (cb, ca, tb, ta, retour)] {
                 let id = format!("{a}-{b}");
                 g.routes_mer.push(dict! {"id" => &id, "de" => list![de.0, de.1], "vers" => list![vers.0, vers.1], "tours" => tours, "nom" => nom});
                 g.sorties.push(dict! {"case" => list![de.0, de.1], "nom" => nom, "route" => id});
             }
         }
-        for &(id, nom, t, lat, lon, denree) in COMPTOIRS {
-            let (x, y) = g.case_de_mer(t, lat, lon);
-            g.comptoirs.push(dict! {"id" => id, "nom" => nom, "x" => x, "y" => y, "theatre" => t, "denree" => denree});
-        }
+        g.poser_comptoirs();
         g
     }
 
-    /// (la carte monde) La case d'océan la plus proche de ce point (lat, lon) du théâtre, dans son cadre : [colonne, ligne].
-    fn case_de_mer(&self, theatre: &str, lat: f64, lon: f64) -> (i64, i64) {
-        let p = self.parties.iter().find(|p| p.theatre.id == theatre).unwrap_or_else(|| panic!("théâtre {theatre} absent"));
-        let (i0, j0) = (py::int(p.ox as f64 + (lon - p.lon0) * p.KX), py::int(p.oy as f64 + (p.lat1 - lat) * self.KY));
+    /// La case d'océan la plus proche de ce point (lat, lon) du théâtre, dans son cadre (la carte monde : celui de sa partie ;
+    /// une carte de théâtre : toute la carte) : [colonne, ligne] ; None si aucune à 80 cases.
+    fn case_de_mer(&self, theatre: &str, lat: f64, lon: f64) -> Option<(i64, i64)> {
+        let (ox, oy, w, h, i0, j0) = if self.parties.is_empty() {
+            let (x, y) = self.xy(lat, lon);
+            (0, 0, self.W, self.H, py::int(x), py::int(y))
+        } else {
+            let p = self.parties.iter().find(|p| p.theatre.id == theatre).unwrap_or_else(|| panic!("théâtre {theatre} absent"));
+            (p.ox, p.oy, p.W, p.H, py::int(p.ox as f64 + (lon - p.lon0) * p.KX), py::int(p.oy as f64 + (p.lat1 - lat) * self.KY))
+        };
         for r in 0..80 {
             let mut best: Option<(i64, i64, i64)> = None; // (distance², ligne, colonne) : la plus proche, puis la première
             for j in j0 - r..=j0 + r {
                 for i in i0 - r..=i0 + r {
-                    let dedans = p.ox <= i && i < p.ox + p.W && p.oy <= j && j < p.oy + p.H;
+                    let dedans = ox <= i && i < ox + w && oy <= j && j < oy + h;
                     if (i - i0).abs().max((j - j0).abs()) != r || !dedans || self.terrain[(j * self.W + i) as usize] != OCEAN {
                         continue;
                     }
@@ -1216,10 +1243,22 @@ impl GeoMap {
                 }
             }
             if let Some((_, j, i)) = best {
-                return (i, j);
+                return Some((i, j));
             }
         }
-        panic!("pas d'océan près de ({lat}, {lon}) en {theatre}")
+        None
+    }
+
+    /// Les comptoirs de COMPTOIRS posés dans ce théâtre (sur la carte monde : dans ceux de ses parties).
+    fn poser_comptoirs(&self) {
+        for &(id, nom, t, lat, lon, denree) in COMPTOIRS {
+            let ici = if self.parties.is_empty() { self.theatre.is_some_and(|th| th.id == t) } else { self.parties.iter().any(|p| p.theatre.id == t) };
+            if !ici {
+                continue;
+            }
+            let (x, y) = self.case_de_mer(t, lat, lon).unwrap_or_else(|| panic!("pas d'océan près du comptoir {id} en {t}"));
+            self.comptoirs.push(dict! {"id" => id, "nom" => nom, "x" => x, "y" => y, "theatre" => t, "denree" => denree});
+        }
     }
 
     /// Le théâtre d'une place (« europe », « amerique »…) : celui de sa carte, ou sur la carte monde celui de la partie où elle
@@ -2942,6 +2981,8 @@ impl GeoMap {
             for (k, v) in [("routes_mer", &self.routes_mer), ("sorties", &self.sorties), ("comptoirs", &self.comptoirs)] {
                 out.set(k, v);
             }
+        } else if self.comptoirs.truthy() {
+            out.set("comptoirs", &self.comptoirs); // (un théâtre colonial joué à part a aussi ses comptoirs)
         }
         out
     }

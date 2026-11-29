@@ -994,6 +994,8 @@ impl Game {
     // engine.py, lignes 622 à 685
     pub fn new_day(&mut self) {
         self._dirty_income = true;
+        // (SPEC-EMPIRE, module 7) le revenu de la mer d'après les routes ouvertes, les comptoirs tenus et les corsaires du jour
+        super::commerce::revenus(self);
         self.soigner_generaux();
         for f in self.factions.values() {
             let acc = f.get("_acc");

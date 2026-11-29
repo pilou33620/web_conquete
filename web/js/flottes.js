@@ -177,7 +177,7 @@ export class Flottes {
       const px = st.marche?.[c.denree]?.prix, libres = c.places - c.navires.length, ici = f.ordre === 'commerce' && f.cible === c.id;
       const qui = c.navires.map(n => `<i class="fl-pav" style="background:${this.ui.map.colors[n.proprio] || '#888'}" title="${esc(this.R.factions[n.proprio]?.name || n.proprio)}"></i>`).join('');
       return `<tr><td>${esc(c.nom)}</td><td>${esc(D[c.denree]?.nom || c.denree)}${px != null ? ` <span class="muted small">${fmt1(this.ui.per(px))} l.</span>` : ''}</td>
-        <td>${c.dispute ? '<span class="chip war">disputé</span>' : `${qui}${libres > 0 ? ` ${libres} libre${libres > 1 ? 's' : ''}` : ' complet'}`}</td>
+        <td>${c.dispute ? '<span class="chip war">disputé</span>' : `${c.pille ? '<span class="chip war" title="Un corsaire pille des marchands du comptoir">pillé</span> ' : ''}${qui}${libres > 0 ? ` ${libres} libre${libres > 1 ? 's' : ''}` : ' complet'}`}</td>
         <td>${ici ? '<span class="chip ally">en cours</span>' : `<button class="btn" data-act="fl-commerce" data-id="${esc(f.id)}" data-v="${esc(c.id)}" ${flutes ? '' : 'disabled title="Il faut des flûtes pour commercer"'}>Commercer</button>`}</td></tr>`;
     }).join('');
     return `<div class="section-t">Comptoirs${t ? ` · ${esc(t.nom)}` : ''}</div><div class="tbl-wrap"><table class="grid fl-compo"><thead><tr><th>Comptoir</th><th>Denrée, prix</th><th>Places</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>

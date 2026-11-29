@@ -3,6 +3,7 @@
 //! ponts (routes_des_theatres). (Le cache des cartes dans CARGO_TARGET_TMPDIR/geo,
 //! comme tests/geo.rs ; l'Europe en détail : tests/europe.rs.)
 
+use conquete::engine::marine as M;
 use conquete::geo::{self, GeoMap, Pt};
 use conquete::py::Val;
 use conquete::rules as R;
@@ -30,6 +31,14 @@ fn chaque_theatre_se_charge() {
         let g = GeoMap::new(t.geo);
         assert_eq!((g.km_case, g.suffixe.clone()), (5.0, format!("_v{}", t.geo)), "{}", t.id);
         assert!(g.theatre.is_some_and(|x| x.id == t.id));
+        // (SPEC-EMPIRE, module 7) les comptoirs de ses côtes : en mer, et qu'un de ses ports joint par la mer
+        assert_eq!(g.comptoirs.len(), geo::COMPTOIRS.iter().filter(|c| c.2 == t.id).count(), "{} : comptoirs", t.id);
+        for c in g.comptoirs.iter() {
+            let (x, y) = (c.ati("x"), c.ati("y"));
+            assert!(M::est_mer(&g, x, y), "{} : comptoir {} à terre", t.id, c.at("id"));
+            let joint = (0..g.nodes.len() as i64).filter_map(|n| M::case_port(&g, n)).any(|p| M::chemin_mer(&g, p, (x, y)).is_some());
+            assert!(joint, "{} : aucun port ne joint le comptoir {}", t.id, c.at("id"));
+        }
         let pays = R::pays(t.geo);
         assert!(!pays.is_empty(), "{} : aucun pays", t.id);
         assert_eq!(R::camps(t.geo).len(), pays.len(), "{}", t.id);
