@@ -214,7 +214,9 @@ export function mouvements(avant, etat, N, local, dehors = []) {
 
 // La scène navale (Marine.scene) d'une bataille navale réglée sans le joueur, d'après sa fin (battle_end) : les navires de chaque
 // camp de sa vue (b, vue dans un état précédent), sinon ceux des flottes de ces camps qu'on voyait à moins de 12 cases (avant :
-// l'état précédent), sinon une frégate ; une armée en cabotage interceptée n'a que ses chaloupes (une flûte, rien de coulé).
+// l'état précédent), sinon une frégate ; une armée en cabotage interceptée n'a que ses chaloupes (une flûte, rien de coulé :
+// la scène de secours) ; inter, pour sceneInterception de web_engine : la flotte, et l'armée (son effectif dans l'état d'avant,
+// l'armée de ce camp la plus proche de la place, sinon d'après ses pertes ; les pertes : `ld` de l'événement).
 // cacher : les camps dont les flottes qui mouillent sur la place sont cachées pendant la scène.
 export const REJEU_MAX = 120000;   // ms : une bataille qu'on n'est pas allé voir dans les deux minutes n'est plus rejouée
 export function sceneRejouee(e, b, avant, t) {
@@ -225,8 +227,14 @@ export function sceneRejouee(e, b, avant, t) {
   };
   const camps = b?.sides?.length === 2 ? b.sides.map(s => ({ o: s.o, navires: s.navires }))
     : [{ o: e.a, navires: pres(e.a) }, { o: e.d, navires: e.interception ? { flute: 1 } : pres(e.d) }];
-  return { o: { x: e.x, y: e.y, camps, vent: b?.vent ?? e.vent ?? 0, coules: e.interception ? [0, 0] : e.coules || [0, 0], pris: e.interception ? [0, 0] : e.pris || [0, 0] },
+  const r = { o: { x: e.x, y: e.y, camps, vent: b?.vent ?? e.vent ?? 0, coules: e.interception ? [0, 0] : e.coules || [0, 0], pris: e.interception ? [0, 0] : e.pris || [0, 0] },
     t, cacher: [e.a, e.d] };
+  if (e.interception) {
+    const perdus = e.ld || 0, d = a => Math.hypot(a.x - e.x, a.y - e.y);
+    const a = (avant?.armies || []).filter(x => x.o === e.d && d(x) < 3).sort((p, q) => d(p) - d(q))[0];
+    r.inter = { flotte: camps[0], armee: { o: e.d, effectif: a ? Math.max(a.men || 0, perdus) : Math.round(perdus / 0.35), perdus } };
+  }
+  return r;
 }
 
 // La marine du plateau : reçoit les états du jeu, les traduit, et les passe à marine.js (M : le module de web_engine).
@@ -300,7 +308,7 @@ export class Marine {
     this.jouerRejeu(now);
   }
   // la première scène en attente dont la place est dans la fenêtre (deux minutes au plus après la bataille) : approche, bordées,
-  // fin, puis effacée ; les flottes qui y mouillent sont cachées le temps de la scène. Une scène de flottes.js l'interrompt.
+  // fin, puis effacée (une interception : sa scène d'un tenant) ; les flottes qui y mouillent sont cachées le temps de la scène. Une scène de flottes.js l'interrompt.
   jouerRejeu(now) {
     this.rejeux = this.rejeux.filter(r => now - r.t < REJEU_MAX);
     if (this.rejeu || this.enScene || !this.p.N || !this.rejeux.length) return;
@@ -309,6 +317,16 @@ export class Marine {
     const [r] = this.rejeux.splice(i, 1), h = hexEau(ctx.N, Math.floor(r.o.x), Math.floor(r.o.y));
     const rj = this.rejeu = { t: 0 };
     this.cacher((this.st?.flottes || []).filter(f => r.cacher.includes(f.proprio) && hexEau(ctx.N, f.case[0], f.case[1]) === h).map(f => f.id));
+    // une armée en cabotage interceptée : ses chaloupes sous les bordées (sceneInterception ; une bibliothèque plus ancienne
+    // n'a que la scène navale, où l'armée est une flûte)
+    if (r.inter && this.M.sceneInterception) {
+      const ids = numeros(ctx.rules, this.st?.me?.code), { flotte, armee } = r.inter;
+      const ms = this.M.sceneInterception({ case: ctx.local(h), proprio: ids.get(flotte.o) ?? 99, navires: flotte.navires, epoque: epoqueDe(this.st?.year || 1700),
+        armee: { proprio: ids.get(armee.o) ?? 99, effectif: armee.effectif, perdus: armee.perdus } });
+      this.p.sale = true;
+      rj.t = setTimeout(() => { if (this.rejeu === rj) { this.rejeu = null; this.cacher([]); } }, ms);
+      return;
+    }
     const phases = [['approche', 1800], ['bordees', 3600], ['fin', 2600]];
     const suite = k => {
       if (this.rejeu !== rj) return;
@@ -336,7 +354,7 @@ export class Marine {
   // la scène d'une bataille navale (marine.js sceneNavale) : o.x, o.y (case du jeu), camps [{ o (camp), navires }], phase,
   // vent, coules, pris ; null l'efface
   scene(o, rejeu = false) {
-    if (!rejeu && this.rejeu) { clearTimeout(this.rejeu.t); this.rejeu = null; }   // (flottes.js prend la scène : le rejeu s'arrête)
+    if (!rejeu && this.rejeu) { clearTimeout(this.rejeu.t); this.rejeu = null; this.M.sceneInterception?.(null); }   // (flottes.js prend la scène : le rejeu s'arrête)
     if (!rejeu) this.enScene = !!o;
     if (!o) { this.M.sceneNavale(null); this.p.sale = true; return; }
     const ctx = this.ctx(), c = ctx.local(hexEau(ctx.N, Math.floor(o.x), Math.floor(o.y)));

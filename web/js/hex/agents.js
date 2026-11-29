@@ -8,6 +8,8 @@
 import { TROUPES_PX } from './armees.js';
 
 const ECH = 0.18;    // l'échelle des troupes (hex/armees.js)
+// les scènes de mission venues après la bibliothèque 2.34 et, pour celle-ci, la plus proche de chacune
+export const SECOURS = { inciter: 'sabotage', voler_tech: 'espionnage', universite: 'diplomate', denoncer: 'pris', expulsion: 'diplomate' };
 
 // la vue ne donne at_node que pour nos agents : un agent étranger arrêté dans une place a la case de la place ; posé une
 // fois par état (nodes : les places de la carte)
@@ -80,6 +82,9 @@ export class AgentsPlateau {
     const f = this.pl.fen;
     if (!f) return 0;
     const X = o.x / f.u - f.ox, Z = (o.y + (this.pl.N?.pas || 4) * 0.22) / f.u - f.oz;
+    if (!this.Ag.TYPES_MISSION?.includes(o.type) && SECOURS[o.type]) {   // (une bibliothèque plus ancienne : la scène la plus proche)
+      o = { ...o, type: SECOURS[o.type], ...(o.type === 'denoncer' && { couleurs: [...o.couleurs].reverse(), reussite: !o.reussite }) };   // (« pris », vu de l'agent dénoncé)
+    }
     const ms = this.Ag.sceneMission({ type: o.type, position: [X, Math.max(this.E.P.hauteurEn(X, Z), 0), Z], couleurs: o.couleurs, reussite: o.reussite,
       epoque: this.epoqueDe(this.pl.mp.state?.year || 1700), echelle: ECH, agent: o.agent });
     this.finScene = Math.max(this.finScene, performance.now() + ms);

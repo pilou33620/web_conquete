@@ -531,9 +531,17 @@ Fichiers : `web/js/diplomatie.js` (nouveau, classe `Diplomatie`), points d'accro
   une place, ou clic droit sur une place) ; quitter le poste ou s'arrêter (`annuler`).
 - **Mission jouée** : la scène `sceneMission` là où se tient l'agent (la carte s'en approche si elle est loin), réussie ou
   non d'après le message du moteur (« Échec … pris » : scène « pris » ; au duel, le vainqueur nommé le premier ;
-  les agents portent des noms distincts), puis le message en bandeau (le journal du moteur garde le reste). Scènes
-  sans équivalent : inciter → sabotage, voler une technologie → espionnage, poste à l'université → diplomate reçu ;
-  dénoncer réussi → « pris » vu de l'agent étranger.
+  les agents portent des noms distincts), puis le message en bandeau (le journal du moteur garde le reste). Chaque
+  mission a sa scène (web_engine, après la 2.34, demande du 29/11/2026) : inciter (meneur sur une caisse, torche, foule
+  qui s'agite, fumée), voler une technologie (le gentilhomme sort d'un bâtiment savant avec des plans ; manqué : un garde,
+  il lâche les plans), poste à l'université (accueil devant le collège, fenêtres qui s'allument), dénoncer (notre prêtre
+  désigne l'agent étranger, les gardes l'emmènent ; manqué : il s'échappe ; notre prêtre pris : « pris »). Avec une
+  bibliothèque 2.34, `hex/agents.js` (`SECOURS`) joue la plus proche : sabotage, espionnage, diplomate reçu, « pris » vu
+  de l'agent étranger.
+- **Expulsion** : un de nos diplomates expulsé (ambassade fermée par la guerre, `agents::mois`, événement `espion`
+  « Ambassade fermée à … : … est expulsé. ») : scène `expulsion` (raccompagné par deux gardes aux couleurs de l'hôte de la
+  porte de la ville à sa voiture, qui part ; ✗) là où il se tient, si la place est de près à l'écran (`Agents.temoin`, depuis
+  `ui.onEvent`) ; la vue ne bouge pas pour lui, le moteur ne change pas.
 - **Recrutement** (panneau de la place à soi, « Former un agent ») : les quatre types, `n / plafond` (`agents_camp`), coût,
   durée, entretien ; grisé avec la raison du moteur, recalculée d'après la vue (bâtiment, plafond, siège, file, livres).
 - **Agents étrangers** : fenêtre simple (type, camp, niveau, traits, poste, démasqué) et les missions de nos agents qui le
