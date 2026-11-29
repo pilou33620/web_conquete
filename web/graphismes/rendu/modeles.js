@@ -343,7 +343,9 @@ function navire(L, x, y, z, lg, lr, h) {
   put(L, boite(2.6, 0.18, 0.18).rotateZ(0.35), BOIS, x + lg / 2 + 2, y + h + 0.5, z, 0, 0);  // beaupré
   if (ind) put(L, cyl(0.42, 0.42, 2.4, 10), 0x1f1f1f, x, y + h + 1.2, z, 0, 0.06);
 }
-/** La plantation d'une denrée coloniale : maison de maître à véranda (volets aux couleurs du camp), rangs de la culture, séchoir ou moulin. */
+/** La plantation d'une denrée coloniale : maison de maître à véranda (volets aux couleurs du camp), rangs de la culture, séchoir ou moulin.
+ *  NIVEAU 1 (Plantation) : trois rangs, deux arbres au bout ; 2 (Grande plantation) : cinq rangs, le séchoir ou le moulin agrandi (la
+ *  case à bouillir du sucre, un second séchoir sur le devant) ; 3 (Sucrerie, manufacture) : la manufacture et sa haute cheminée à sa place. */
 function plantation(L, ex, E, culture) {
   const ep = EPOQUE, neige = SAISON === 0 && NEIGE, R = PIECES_EMPIRE.rangs, the = culture === 'the';
   put(L, cyl(RW * 0.86, RW * 0.9, 0.28, 6), neige ? 0xeef2f6 : the ? 0x8fb35a : 0xb08a5a, 0, 0.14, 0, 0, 0);  // sous 0,3 : la terre ne noircit pas en ruine
@@ -359,8 +361,10 @@ function plantation(L, ex, E, culture) {
   mat(L, ex, mx - 2.9, mz + 2.2, 6);
   // les rangs de la culture (le thé en terrasses), à la couleur de la saison
   const vert = SAISON === 3 ? 0x8a9a3a : SAISON === 0 ? 0x6a8a4a : 0x4f9a3a;
-  R.forEach((z, r) => {
-    const xm = Math.min(6.6, (8.4 - Math.abs(z)) / 0.577), x0 = -6.2;
+  const N = Math.min(3, NIVEAU), coupe = N === 3 ? 2.6 : N === 2 ? 4 : 6.6;  // (les deux premiers rangs s'arrêtent devant le second séchoir ou la manufacture)
+  if (N === 1) { arbre(L, -3.6, 5.6, 0.75); arbre(L, 4, 6, 0.7); }
+  R.slice(0, N === 1 ? 3 : 5).forEach((z, r) => {
+    const xm = Math.min(r < 2 ? coupe : 6.6, (8.4 - Math.abs(z)) / 0.577), x0 = -6.2;
     if (the) { const y = PIECES_EMPIRE.terrasse(z); put(L, boite(xm - x0 + 0.8, y, 1.5), 0x9a7a4a, (x0 + xm) / 2, y / 2, z, 0, 0.1); put(L, cyl(0.42, 0.42, xm - x0, 8).rotateZ(Math.PI / 2), neige ? 0xeef2f6 : 0x5fae3e, (x0 + xm) / 2, y + 0.35, z - 0.2, 0, 0.08); return; }
     for (let x = x0 + (r % 2) * 0.5; x <= xm; x += culture === 'cafe' ? 1.5 : 1.1) {
       if (culture === 'sucre') { put(L, cone(0.45, 2.3, 5), SAISON === 3 ? 0xb8b84a : 0x8fc44a, x, 1.25, z, rnd() * 3, 0.08); put(L, cyl(0.07, 0.07, 1.4, 4), 0xb8a85a, x + 0.2, 0.7, z, 0, 0); }
@@ -379,9 +383,12 @@ function plantation(L, ex, E, culture) {
     for (const a of [0, 2.1, 4.2]) put(L, cyl(0.28, 0.28, 1.1, 8), 0x7a5a3a, x + Math.cos(a) * 0.32, 0.9, z + Math.sin(a) * 0.32, 0, 0.05);
     put(L, boite(1.2, 0.18, 1.2), BOIS, x, 1.55, z, 0, 0.05);
     if (ind) put(L, boite(0.3, 1.7, 0.3), 0x3a3f44, x, 0.85, z + 1.15, 0, 0.05);  // le palier du volant de la machine
-    edifice(L, E, 2.6, 2.2, 2, 2.1, -5.6, { mur: ind ? 0xb7634a : mur, toit: tH });  // la sucrerie, où l'on cuit le jus
-    cheminee(L, ex, 3.2, -6.2, ind ? 6 : 3.4, !ind);
-    if (ind) cheminee(L, ex, 1.1, -6.3, 3, true);
+    if (N === 1) hangar(L, 2.1, -5.6, 2.4, 1.6, 1.6, tH);  // l'appentis où s'entassent les cannes
+    else {
+      edifice(L, E, 2.6, 2.2, 2, 2.1, -5.6, { mur: ind ? 0xb7634a : mur, toit: tH });  // la case à bouillir, où l'on cuit le jus
+      cheminee(L, ex, 3.2, -6.2, ind ? 6 : 3.4, !ind);
+      if (ind) cheminee(L, ex, 1.1, -6.3, 3, true);
+    }
   } else if (culture === 'tabac') {
     put(L, boite(3.2, 3, 2.2), 0x6b4a2b, 4, 1.5, -3.6, 0, 0.12); toit(L, 2.6, 3.6, 1.4, tH, 4, 3, -3.6, Math.PI / 2);
     for (let k = 0; k < 5; k++) put(L, boite(0.4, 0.7, 0.08), 0x8a5a2a, 2.8 + k * 0.6, 1.9, -2.42, 0, 0);  // feuilles qui sèchent sous l'auvent
@@ -403,6 +410,13 @@ function plantation(L, ex, E, culture) {
   } else {  // épices : nattes où sèchent les grains au soleil, petite case
     for (let k = 0; k < 4; k++) put(L, boite(1.4, 0.06, 1.1), k % 2 ? 0x2f2a26 : 0xb8322a, 2.4 + (k % 2) * 1.6, 0.3, -2.6 - (k >> 1) * 1.4, 0.1, 0);
     hangar(L, 4.6, -5, 2.4, 1.8, 1.8, tH);
+  }
+  // niveau 2 : un second séchoir (ou magasin) sur le devant, la denrée en balles dessous ; niveau 3 : la sucrerie ou la manufacture
+  const denree = { sucre: 0xe8dcc0, tabac: 0x8a5a2a, cafe: 0x7a4a2a, coton: 0xf2efe6, the: 0x8aa04a, epices: 0xb8322a, indigo: 0x2a3a8a }[culture];
+  if (N === 2) { hangar(L, 5.6, 0.4, 2.4, 1.8, 1.7, tH); for (const [dx, dz] of [[-0.5, -0.3], [0.5, -0.3], [0, 0.4]]) put(L, boite(0.7, 0.6, 0.6), denree, 5.6 + dx, 0.6, 0.4 + dz, 0.2, 0.06); }
+  else if (N === 3) {
+    edifice(L, E, 3.4, 3.2, 2.4, 5.2, 0.9, { mur: ind ? 0xb7634a : 0xe2d6bc, toit: t });
+    cheminee(L, ex, 6.3, -0.9, 6.5);
   }
 }
 
@@ -1119,7 +1133,7 @@ function noircir(L) {
  *  ruine : la version incendiée, plus basse et noircie, sans drapeau ni fumée. */
 export function maillageBatiment({ cle, couleur = '#2f5fa8', epoque = 'ancien', saison = 2, neige = 0, niveau = 1, ruine = false }) {
   const n = neige > 0.3, ep = EPOQUES[epoque] ? epoque : 'ancien';
-  const k = `${cle}|${couleur}|${ep}|${saison}|${n ? 1 : 0}|${cle === 'hotel' ? niveau || 1 : 0}${ruine ? '|ruine' : ''}`;
+  const k = `${cle}|${couleur}|${ep}|${saison}|${n ? 1 : 0}|${cle === 'hotel' || cle.startsWith('plantation_') ? niveau || 1 : 0}${ruine ? '|ruine' : ''}`;
   const r = enCache(k, (L, ex) => {
     SAISON = saison; NEIGE = n; EPOQUE = ep; ROYAUME = couleur; CLE = cle; NIVEAU = Math.max(1, Math.min(5, niveau || 1));
     const E = EPOQUES[ep];
@@ -1178,39 +1192,110 @@ export function tete(L, P, x, y, z, couleurRoy) {
   else if (P.tete === 'kepi') { put(L, cyl(0.24, 0.28, 0.32, 8), couleurRoy, x, y + 0.12, z, 0, 0.05); put(L, boite(0.4, 0.04, 0.2), NOIR, x, y, z + 0.2, 0, 0); }
   else put(L, cone(0.55, 0.3, 3), NOIR, x, y + 0.1, z, Math.PI, 0.05); // tricorne
 }
-/** pas : l'écart des jambes en avant et en arrière (0 : au repos ; maillageTroupe en dessine deux, ±, pour la marche). */
+/** Les régiments qui ont leur propre tenue (web_conquete : la Garde, les régiments nationaux) : leur habit ne suit pas la capote du palier.
+ *  Leur coiffe : garde (bonnet à poil et plumet rouge), highlander (bonnet bleu à plumes noires), janissaire (bonnet blanc à voile),
+ *  turban (cipayes, cavaliers d'Orient et des Indes), guerrier (plumes), cosaque (bonnet de fourrure), uhlan (chapska), aile (casque d'acier). */
+const PROPRES = new Set(['chasseur', 'garde', 'highlander', 'janissaire', 'turban', 'guerrier']);
+const TARTAN = 0x2f4f3a, CUIR = 0x7a4a2a, FOURRURE = 0x3a2a1e;
+function coiffe(L, genre, x, y, z, roy) {
+  if (genre === 'garde') { put(L, cyl(0.36, 0.28, 0.85, 8), NOIR, x, y + 0.36, z, 0, 0.05); put(L, boite(0.09, 0.45, 0.09), GARANCE, x - 0.3, y + 0.55, z + 0.05, 0, 0); }
+  else if (genre === 'highlander') { put(L, cyl(0.36, 0.3, 0.2, 8), 0x2a3a6a, x, y + 0.04, z, 0, 0.05); put(L, boite(0.14, 0.5, 0.34).rotateZ(0.25), NOIR, x - 0.24, y + 0.32, z - 0.04, 0, 0.04); put(L, sphere(0.08, 0), GARANCE, x, y + 0.17, z, 0, 0); }
+  else if (genre === 'janissaire') { put(L, cyl(0.2, 0.29, 0.7, 8), BLANC, x, y + 0.3, z, 0, 0.05); put(L, boite(0.34, 0.75, 0.06).rotateX(-0.25), BLANC, x, y + 0.15, z - 0.36, 0, 0.04); put(L, boite(0.14, 0.24, 0.06), BRONZE, x, y + 0.12, z + 0.27, 0, 0); }
+  else if (genre === 'turban') { put(L, sphere(0.34, 1).scale(1, 0.62, 1), BLANC, x, y + 0.02, z, 0, 0.05); put(L, boite(0.12, 0.14, 0.06), roy, x, y + 0.08, z + 0.33, 0, 0); }
+  else if (genre === 'guerrier') { put(L, sphere(0.3, 1).scale(1, 0.75, 1.05), NOIR, x, y - 0.12, z - 0.06, 0, 0); for (const [dx, a] of [[-0.08, 0.3], [0.1, -0.25]]) { put(L, boite(0.06, 0.5, 0.13).rotateZ(a), BLANC, x + dx, y + 0.28, z - 0.2, 0, 0.03); put(L, boite(0.065, 0.14, 0.135).rotateZ(a), GARANCE, x + dx - a * 0.65, y + 0.5, z - 0.2, 0, 0); } }
+  else if (genre === 'cosaque') { put(L, cyl(0.31, 0.28, 0.45, 8), FOURRURE, x, y + 0.18, z, 0, 0.05); put(L, cyl(0.24, 0.24, 0.06, 8), roy, x, y + 0.42, z, 0, 0); }
+  else if (genre === 'uhlan') { put(L, cyl(0.2, 0.25, 0.3, 8), NOIR, x, y + 0.1, z, 0, 0.05); put(L, boite(0.44, 0.2, 0.44), roy, x, y + 0.34, z, Math.PI / 4, 0.05); }
+  else if (genre === 'aile') { put(L, new THREE.SphereGeometry(0.3, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), ACIER, x, y - 0.05, z, 0, 0.04); put(L, boite(0.06, 0.4, 0.06), ACIER, x, y - 0.15, z + 0.3, 0, 0); put(L, boite(0.05, 0.25, 0.05), GARANCE, x, y + 0.3, z, 0, 0); }
+}
+/** Le highlander (kilt de tartan, bas, habit court) et le guerrier des Bois (torse nu, pagne, jambières de cuir, sans baïonnette). */
+function fantassinNu(L, P, x, z, roy, genre, pas) {
+  const kilt = genre === 'highlander';
+  for (const dx of [-0.16, 0.16]) { const dz = z + (dx < 0 ? pas : -pas); put(L, boite(0.22, kilt ? 0.62 : 0.9, 0.28), kilt ? 0xe2dccd : CUIR, x + dx, kilt ? 0.31 : 0.45, dz, 0, 0.05); if (kilt) put(L, boite(0.2, 0.22, 0.24), PEAU, x + dx, 0.72, dz, 0, 0); }
+  put(L, boite(kilt ? 0.8 : 0.5, kilt ? 0.55 : 0.5, kilt ? 0.56 : 0.58), kilt ? TARTAN : CUIR, x, kilt ? 0.88 : 0.9, z, 0, 0.05);
+  put(L, boite(0.75, kilt ? 0.75 : 0.9, 0.5), kilt ? roy : PEAU, x, kilt ? 1.45 : 1.4, z, 0, 0.07);
+  put(L, boite(0.8, 0.1, 0.55), kilt ? BLANC : roy, x, 1.15, z, 0, 0);
+  if (kilt) put(L, boite(0.24, 0.26, 0.06), BLANC, x, 0.92, z + 0.3, 0, 0); // la bourse
+  else put(L, boite(0.12, 1.05, 0.52).rotateZ(0.7), roy, x, 1.45, z, 0, 0); // l'écharpe à la couleur du camp
+  put(L, sphere(0.28, 1), PEAU, x, 2.1, z, 0, 0.05);
+  coiffe(L, genre, x, 2.32, z, roy);
+  put(L, boite(0.09, 2.2, 0.09), BOIS, x + 0.42, 1.5, z + 0.18, 0, 0);
+  if (kilt && P.baionnette) put(L, boite(0.04, 0.45, 0.04), ACIER, x + 0.42, 2.82, z + 0.18, 0, 0);
+}
+/** pas : l'écart des jambes en avant et en arrière (0 : au repos ; maillageTroupe en dessine deux, ±, pour la marche).
+ *  genre : ligne, grenadier, piquier, chasseur ; et les tenues propres (PROPRES) : garde, highlander, janissaire, turban, guerrier. */
 export function fantassin(L, P, x, z, roy, genre = 'ligne', pas = 0) {
-  const habit = genre === 'chasseur' ? 0x2f4a32 : roy, pant = P.pantalon || BLANC;
+  if (genre === 'highlander' || genre === 'guerrier') return fantassinNu(L, P, x, z, roy, genre, pas);
+  const habit = genre === 'chasseur' ? 0x2f4a32 : roy, pant = P.pantalon || BLANC, capote = P.habit === 'capote' && !PROPRES.has(genre);
   for (const dx of [-0.16, 0.16]) put(L, boite(0.24, 0.9, 0.3), pant, x + dx, 0.45, z + (dx < 0 ? pas : -pas), 0, 0.05);
-  const long = P.habit === 'long' || P.habit === 'capote';
-  put(L, boite(0.75, long ? 1.25 : 0.95, 0.5), P.habit === 'capote' && genre !== 'chasseur' ? 0x5a6a86 : habit, x, long ? 1.2 : 1.35, z, 0, 0.07);
-  if (P.habit === 'capote' && genre !== 'chasseur') put(L, boite(0.78, 0.25, 0.52), roy, x, 1.75, z, 0, 0); // col et épaulettes à la couleur du royaume
+  const long = P.habit === 'long' || P.habit === 'capote' || genre === 'janissaire';
+  put(L, boite(0.75, long ? 1.25 : 0.95, 0.5), capote ? 0x5a6a86 : habit, x, long ? 1.2 : 1.35, z, 0, 0.07);
+  if (capote) put(L, boite(0.78, 0.25, 0.52), roy, x, 1.75, z, 0, 0); // col et épaulettes à la couleur du royaume
   put(L, boite(0.8, 0.1, 0.55), BLANC, x, 1.15, z, 0, 0);
+  if (genre === 'garde') put(L, boite(0.4, 0.55, 0.04), BLANC, x, 1.5, z + 0.26, 0, 0); // le plastron blanc
   put(L, sphere(0.28, 1), PEAU, x, 2.1, z, 0, 0.05);
   if (genre === 'grenadier') { put(L, cone(0.3, 0.8, 4), roy, x, 2.65, z, Math.PI / 4, 0.05); put(L, boite(0.4, 0.5, 0.06), BRONZE, x, 2.55, z + 0.2, 0, 0); }
   else if (genre === 'piquier') { tete(L, P, x, 2.32, z, roy); put(L, boite(0.08, 4.6, 0.08), BOIS, x + 0.4, 2.3, z + 0.15, 0, 0); put(L, cone(0.1, 0.4, 4), ACIER, x + 0.4, 4.8, z + 0.15, 0, 0); return; }
+  else if (PROPRES.has(genre) && genre !== 'chasseur') coiffe(L, genre, x, 2.32, z, roy);
   else tete(L, P, x, 2.32, z, roy);
   put(L, boite(0.09, 2.2, 0.09), BOIS, x + 0.42, 1.5, z + 0.18, 0, 0);
-  if (P.baionnette) put(L, boite(0.04, 0.45, 0.04), ACIER, x + 0.42, 2.82, z + 0.18, 0, 0);
+  if (P.baionnette && genre !== 'janissaire') put(L, boite(0.04, 0.45, 0.04), ACIER, x + 0.42, 2.82, z + 0.18, 0, 0);
 }
 function cheval(L, x, z, robe = CHEVAL, pas = 0) {
   put(L, boite(0.7, 0.85, 1.9), robe, x, 1.35, z, 0, 0.07); put(L, boite(0.4, 0.9, 0.45), robe, x, 1.95, z + 0.95, 0, 0.05); put(L, boite(0.35, 0.35, 0.7), robe, x, 2.3, z + 1.25, 0, 0.05);
   for (const [dx, dz] of [[-0.22, -0.7], [0.22, -0.7], [-0.22, 0.7], [0.22, 0.7]]) put(L, boite(0.16, 0.95, 0.16), 0x4a2c18, x + dx, 0.47, z + dz + (dx * dz > 0 ? pas : -pas), 0, 0);  // (au pas : les diagonales ensemble)
   put(L, boite(0.12, 0.6, 0.12), 0x2a1d14, x, 1.5, z - 1.05, 0, 0);
 }
+// la robe du cheval des cavaliers à tenue propre (la Garde sur des chevaux noirs, la husaria sur des gris, les cosaques sur de petits isabelle…)
+const ROBES = { hussard: 0x8a5a32, garde: 0x2a2018, aile: 0xd8d2c4, cosaque: 0x9a7a4a, guerrier: 0xc89a6a, turban: 0xe2dccd };
+/** genre : dragon, officier, cuirassier, hussard, lancier ; et les tenues propres : garde (bonnet à poil), uhlan (chapska, lance à flamme),
+ *  aile (hussard ailé : cuirasse, ailes dans le dos, longue lance), cosaque (bonnet de fourrure, lance, sans uniforme), turban (bouclier
+ *  rond, sabre), guerrier (cavalier des Plaines : torse nu, plumes, lance et bouclier, cheval pie). */
 function cavalier(L, P, x, z, roy, genre, pas = 0) {
-  cheval(L, x, z, genre === 'hussard' ? 0x8a5a32 : CHEVAL, pas);
-  const habit = genre === 'hussard' ? 0x3f6f9a : roy;
+  cheval(L, x, z, ROBES[genre] ?? CHEVAL, pas);
+  const habit = genre === 'hussard' ? 0x3f6f9a : genre === 'cosaque' ? 0x2e3448 : genre === 'guerrier' ? PEAU : roy;
+  if (genre === 'guerrier') put(L, boite(0.74, 0.5, 0.8), BLANC, x, 1.5, z - 0.45, 0, 0); // la tache du cheval pie
   put(L, boite(0.6, 0.8, 0.45), habit, x, 2.15, z - 0.1, 0, 0.06);
   put(L, sphere(0.25, 1), PEAU, x, 2.8, z - 0.1, 0, 0.05);
   if (genre === 'cuirassier') { put(L, boite(0.64, 0.55, 0.5), ACIER, x, 2.25, z - 0.1, 0, 0.05); put(L, new THREE.SphereGeometry(0.3, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), ACIER, x, 2.95, z - 0.1, 0, 0.04); put(L, boite(0.08, 0.3, 0.55), NOIR, x, 3.2, z - 0.2, 0, 0); }
   else if (genre === 'hussard') { put(L, cyl(0.28, 0.3, 0.5, 8), NOIR, x, 3.15, z - 0.1, 0, 0.05); put(L, boite(0.3, 0.6, 0.5), GARANCE, x - 0.42, 2.2, z - 0.1, 0, 0.04); }
   else if (genre === 'lancier') { tete(L, P, x, 3, z - 0.1, roy); put(L, boite(0.07, 4, 0.07), BOIS, x + 0.42, 3, z + 0.1, 0, 0); put(L, boite(0.04, 0.35, 0.6), roy, x + 0.42, 4.6, z + 0.45, 0, 0); put(L, boite(0.04, 0.17, 0.6), BLANC, x + 0.42, 4.37, z + 0.45, 0, 0); }
+  else if (ROBES[genre]) {
+    coiffe(L, genre, x, 3, z - 0.1, roy);
+    if (genre === 'garde') put(L, boite(0.34, 0.45, 0.04), BLANC, x, 2.2, z + 0.13, 0, 0);
+    if (genre === 'cosaque') put(L, boite(0.64, 0.12, 0.48), roy, x, 1.86, z - 0.1, 0, 0); // la ceinture à la couleur du camp
+    if (genre === 'aile') {
+      put(L, boite(0.64, 0.55, 0.5), ACIER, x, 2.25, z - 0.1, 0, 0.05);
+      for (const sx of [-1, 1]) { // les ailes : une perche dans le dos de chaque côté, les plumes blanches derrière, la pointe recourbée en avant
+        put(L, boite(0.07, 1.7, 0.07).rotateZ(-sx * 0.12), BOIS, x + sx * 0.2, 3.1, z - 0.4, 0, 0);
+        put(L, boite(0.05, 1.5, 0.3).rotateZ(-sx * 0.12), BLANC, x + sx * 0.24, 3.2, z - 0.56, 0, 0.03);
+        put(L, boite(0.06, 0.5, 0.2).rotateX(0.6), BLANC, x + sx * 0.32, 4.05, z - 0.3, 0, 0.03);
+      }
+    }
+    if (genre === 'turban' || genre === 'guerrier') { const b = cyl(0.36, 0.36, 0.06, 10); b.rotateZ(Math.PI / 2); put(L, b, genre === 'turban' ? BRONZE : roy, x - 0.4, 2.2, z - 0.1, 0, 0.04); }
+    if (genre === 'uhlan' || genre === 'aile' || genre === 'cosaque' || genre === 'guerrier') { // la lance (et sa flamme aux couleurs du camp)
+      const h = genre === 'aile' ? 5 : genre === 'guerrier' ? 3.4 : 4;
+      put(L, boite(0.07, h, 0.07), BOIS, x + 0.42, 1 + h / 2, z + 0.1, 0, 0); put(L, cone(0.08, 0.35, 4), ACIER, x + 0.42, 1.17 + h, z + 0.1, 0, 0);
+      if (genre === 'uhlan' || genre === 'aile') { put(L, boite(0.04, 0.35, genre === 'aile' ? 1 : 0.6), roy, x + 0.42, h + 0.6, z + (genre === 'aile' ? 0.65 : 0.45), 0, 0); put(L, boite(0.04, 0.17, genre === 'aile' ? 1 : 0.6), BLANC, x + 0.42, h + 0.37, z + (genre === 'aile' ? 0.65 : 0.45), 0, 0); }
+      return;
+    }
+  }
   else tete(L, P, x, 3, z - 0.1, roy);
   if (genre !== 'lancier') put(L, boite(0.06, 0.06, 1.1), ACIER, x + 0.4, 2.3, z + 0.35, 0, 0);
 }
 /** attele : faux pour la pièce seule, sans avant-train ni attelage (maillageTroupe : parquée, ou tirée par ses chevaux). */
-export function canon(L, P, x, z, attele = true) {
+/** genre 'fusees' : le chevalet lance-fusées (fuséens de Mysore), une rampe de bois inclinée, trois fusées et leurs perches de bambou. */
+export function canon(L, P, x, z, attele = true, genre = '') {
+  if (genre === 'fusees') {
+    const a = 0.5, t = Math.tan(a);
+    put(L, boite(0.75, 0.08, 2.4).rotateX(-a), BOIS, x, 1, z, 0, 0.05);
+    for (const dx of [-0.3, 0.3]) { put(L, boite(0.08, 1.55, 0.08), BOIS, x + dx, 0.78, z + 0.9, 0, 0); put(L, boite(0.08, 0.5, 0.08), BOIS, x + dx, 0.25, z - 1, 0, 0); }
+    for (const dx of [-0.22, 0, 0.22]) {
+      put(L, cyl(0.09, 0.09, 0.6, 6).rotateX(Math.PI / 2 - a), FER, x + dx, 1.15 + 0.5 * t, z + 0.5, 0, 0.03);
+      put(L, cyl(0.03, 0.03, 1.6, 4).rotateX(Math.PI / 2 - a), 0xc8b070, x + dx, 1.12 - 0.55 * t, z - 0.55, 0, 0);
+    }
+    for (const dz of [-0.2, 0.2]) { put(L, cyl(0.09, 0.09, 0.6, 6).rotateZ(Math.PI / 2), FER, x + 1, 0.1, z + dz, 0, 0.03); put(L, cyl(0.03, 0.03, 1.4, 4).rotateZ(Math.PI / 2), 0xc8b070, x + 2, 0.06, z + dz, 0, 0); }
+    return;
+  }
   const gri = P.art === 'gribeauval';
   const fut = cyl(gri ? 0.2 : 0.24, gri ? 0.3 : 0.36, gri ? 2 : 2.9, 10); fut.rotateX(Math.PI / 2 - 0.12); put(L, fut, BRONZE, x, 1, z + (gri ? 0.3 : 0.5), 0, 0.06);
   const affut = gri ? 0x6b7a4a : 0x8a3a2a;
@@ -1290,22 +1375,38 @@ export function compoTroupe(armes = {}, leger = false) {
   else if (leg >= cav) c.leg += reste; else c.cav = Math.min(4, c.cav + reste);
   return c;
 }
+/** La tenue des figurines de chaque arme : genres = { inf, leg, cav, art }, pour chacune un genre (toutes ses figurines) ou { genre: part }
+ *  (la part de ses figurines, à partir du premier rang ; les autres gardent celle du palier). Rend pour chaque arme la liste des genres de
+ *  ses figurines d'après le compte c de compoTroupe (null : celle du palier) et drap : le genre du porte-drapeau et du servant (celui de
+ *  toute l'infanterie de ligne, ou des tirailleurs d'une armée sans ligne, sinon la ligne). */
+export function genresTroupe(genres = {}, c) {
+  const G = {};
+  for (const [k, n] of [['inf', c.ligne], ['leg', c.leg], ['cav', c.cav], ['art', c.art]]) {
+    const v = genres[k], l = Array(n).fill(null);
+    let i = 0;
+    for (const [g, part] of Object.entries(typeof v === 'string' ? { [v]: 1 } : v || {})) { const m = part > 0 ? Math.min(n - i, Math.max(1, Math.round(part * n))) : 0; l.fill(g, i, i + m); i += m; }
+    G[k] = l;
+  }
+  const tout = l => l.length && l.every(g => g && g === l[0]) ? l[0] : null;
+  G.drap = tout(G.inf) || (!c.ligne && tout(G.leg)) || 'ligne';
+  return G;
+}
 // une pièce dessinée autour de l'origine, tournée de ry et posée en (x, z)
 function tourne(L, dessin, x, z, ry) { const Q = lot(); dessin(Q); for (const g of [...Q.g, ...Q.o]) { g.rotateY(ry); g.translate(x, 0, z); } L.g.push(...Q.g); L.o.push(...Q.o); }
 const genreLigne = (P, i, n, rang) => P.piques && n > 2 && i % 3 === 1 ? 'piquier' : P.grenadiers && rang === 0 && i === n - 1 && n > 2 ? 'grenadier' : 'ligne';
 const genreCav = (P, i) => i === 1 && P.hussard ? 'hussard' : i === 1 && P.lanciers ? 'lancier' : P.cav;
 // le porte-drapeau et la hampe (le drapeau, qui flotte, est ajouté par maillageTroupe à la place notée dans ex.drap)
-function porteDrapeau(L, ex, P, roy, x, z, pas) { fantassin(L, P, x + 0.4, z, roy, 'ligne', pas); put(L, boite(0.14, 4.6, 0.14), 0x4a3420, x, 2.3, z, 0, 0.05); ex.drap.push([x, 3.95, z]); }
+function porteDrapeau(L, ex, P, roy, x, z, pas, genre = 'ligne') { fantassin(L, P, x + 0.4, z, roy, genre, pas); put(L, boite(0.14, 4.6, 0.14), 0x4a3420, x, 2.3, z, 0, 0.05); ex.drap.push([x, 3.95, z]); }
 /** Au repos : la ligne en petit carré, le drapeau derrière, les tirailleurs devant, la cavalerie sur le flanc gauche, le canon parqué sur
  *  le flanc droit ; deux tentes et un feu derrière (sauf en qualité légère). */
-function troupeAuRepos(L, ex, P, roy, c, leger) {
+function troupeAuRepos(L, ex, P, roy, c, leger, G) {
   const n = c.ligne, cols = n <= 3 ? n : n <= 6 ? 3 : 4, rangs = Math.ceil(n / Math.max(1, cols)), e = 1.15, z0 = 1.6, demi = Math.max(1, cols - 1) * e / 2;
-  for (let i = 0; i < n; i++) { const r = i / cols | 0, k = i % cols, m = Math.min(cols, n - r * cols); fantassin(L, P, (k - (m - 1) / 2) * e, z0 - r * e, roy, genreLigne(P, k, m, r)); }
+  for (let i = 0; i < n; i++) { const r = i / cols | 0, k = i % cols, m = Math.min(cols, n - r * cols); fantassin(L, P, (k - (m - 1) / 2) * e, z0 - r * e, roy, G.inf[i] || genreLigne(P, k, m, r)); }
   const zd = z0 - rangs * e - 0.1;
-  porteDrapeau(L, ex, P, roy, -0.2, zd, 0);
-  for (let i = 0; i < c.leg; i++) fantassin(L, P, (i - (c.leg - 1) / 2) * 2.6 + (i % 2 ? 0.3 : -0.2), z0 + 2 + (i % 2) * 0.4, roy, 'chasseur');
-  for (let i = 0; i < c.cav; i++) cavalier(L, P, -demi - 2 - i * 1.35, 0.3 - (i % 2) * 0.5, roy, genreCav(P, i));
-  if (c.art) { canon(L, P, demi + 2.4, 0.8, false); if (!leger) fantassin(L, P, demi + 3.5, -0.6, roy); }
+  porteDrapeau(L, ex, P, roy, -0.2, zd, 0, G.drap);
+  for (let i = 0; i < c.leg; i++) fantassin(L, P, (i - (c.leg - 1) / 2) * 2.6 + (i % 2 ? 0.3 : -0.2), z0 + 2 + (i % 2) * 0.4, roy, G.leg[i] || 'chasseur');
+  for (let i = 0; i < c.cav; i++) cavalier(L, P, -demi - 2 - i * 1.35, 0.3 - (i % 2) * 0.5, roy, G.cav[i] || genreCav(P, i));
+  if (c.art) { canon(L, P, demi + 2.4, 0.8, false, G.art[0] || ''); if (!leger) fantassin(L, P, demi + 3.5, -0.6, roy, G.drap); }
   if (leger) return;
   for (const x of [-1.5, 1.5]) prisme(L, 2.1, 2.3, 1.8, 0xeee6d2, x, 0, zd - 2.6, 0, 0.06);
   for (const a of [0.4, 2]) put(L, boite(0.9, 0.16, 0.16), 0x5b3a1e, 0, 0.12, zd - 4.4, a, 0.03);
@@ -1313,24 +1414,24 @@ function troupeAuRepos(L, ex, P, roy, c, leger) {
 }
 /** En marche : une colonne courte, deux de front, face à +z : la cavalerie en tête, le drapeau, la ligne, les tirailleurs sur les flancs,
  *  le canon en queue tiré par deux chevaux ; centrée sur l'origine. pas : le pas de cette image (±). */
-function troupeEnMarche(L, ex, P, roy, c, leger, pas) {
+function troupeEnMarche(L, ex, P, roy, c, leger, pas, G) {
   const Q = lot(), qx = { drap: [] };
   let z = 0;
-  for (let i = 0; i < c.cav; i += 2) { const m = Math.min(2, c.cav - i); for (let j = 0; j < m; j++) cavalier(Q, P, m === 1 ? 0 : (j ? 0.7 : -0.7), z, roy, genreCav(P, i + j), pas); z -= 2.5; }
+  for (let i = 0; i < c.cav; i += 2) { const m = Math.min(2, c.cav - i); for (let j = 0; j < m; j++) cavalier(Q, P, m === 1 ? 0 : (j ? 0.7 : -0.7), z, roy, G.cav[i + j] || genreCav(P, i + j), pas); z -= 2.5; }
   if (c.cav) z += 0.6;
   const pied = [{ drapeau: true }, ...Array.from({ length: c.ligne }, (_, i) => ({ i }))], z1 = z;
   pied.forEach((f, k) => {
     const x = k % 2 ? 0.55 : -0.55, zz = z - (k >> 1) * 1.25;
-    if (f.drapeau) porteDrapeau(Q, qx, P, roy, x - 0.4, zz, pas);
-    else fantassin(Q, P, x, zz, roy, genreLigne(P, f.i, c.ligne + 1, 1), k % 2 ? -pas : pas);
+    if (f.drapeau) porteDrapeau(Q, qx, P, roy, x - 0.4, zz, pas, G.drap);
+    else fantassin(Q, P, x, zz, roy, G.inf[f.i] || genreLigne(P, f.i, c.ligne + 1, 1), k % 2 ? -pas : pas);
   });
   z -= Math.ceil(pied.length / 2) * 1.25;
-  for (let i = 0; i < c.leg; i++) fantassin(Q, P, i % 2 ? 1.9 : -1.9, z1 - 0.4 - (i >> 1) * 1.6 - (i % 2) * 0.7, roy, 'chasseur', pas);
+  for (let i = 0; i < c.leg; i++) fantassin(Q, P, i % 2 ? 1.9 : -1.9, z1 - 0.4 - (i >> 1) * 1.6 - (i % 2) * 0.7, roy, G.leg[i] || 'chasseur', pas);
   if (c.art) {
     z -= 2.4;
-    for (const dx of [-0.45, 0.45]) cheval(Q, dx, z, CHEVAL, pas);
-    tourne(Q, R => canon(R, P, 0, 0, false), 0, z - 2.7, Math.PI);
-    if (!leger) fantassin(Q, P, 1.2, z - 2.2, roy, 'ligne', -pas);
+    if (G.art[0] !== 'fusees') for (const dx of [-0.45, 0.45]) cheval(Q, dx, z, CHEVAL, pas); // (le chevalet des fusées se porte)
+    tourne(Q, R => canon(R, P, 0, 0, false, G.art[0] || ''), 0, z - 2.7, Math.PI);
+    if (!leger) fantassin(Q, P, 1.2, z - 2.2, roy, G.drap, -pas);
     z -= 4.6;
   }
   const dz = -z / 2 - 1.1;  // (le milieu de la colonne, de la tête des premiers chevaux à la bouche du canon, sur l'origine)
@@ -1341,13 +1442,16 @@ function troupeEnMarche(L, ex, P, roy, c, leger, pas) {
 const TROUPES = new Set();
 /** Une armée en campagne en petit groupe de figurines (face à +z local) : THREE.Group à l'échelle 0,1, ses géométries en cache par
  *  couleur, palier, composition et allure. armes : ce que l'armée compte { inf, leg, cav, art } (effectifs ou parts : compoTroupe) ;
- *  marche : en colonne de route (sinon au repos, en carré, au bivouac) ; leger : moins de figurines (par défaut, la qualité légère).
+ *  marche : en colonne de route (sinon au repos, en carré, au bivouac) ; leger : moins de figurines (par défaut, la qualité légère) ;
+ *  genres : la tenue des régiments propres de chaque arme (genresTroupe ; par exemple { inf: { garde: 0.3 }, cav: 'uhlan' }), sans quoi
+ *  chaque figurine est celle du palier.
  *  Le drapeau flotte et, quand userData.avance est vrai, la troupe marche au pas : animés tant que le groupe est dans la scène (retiré,
  *  il ne l'est plus ; masqué, il ne coûte rien). userData.compo : le compte des figurines. À jeter par jeterTroupe. */
-export function maillageTroupe({ couleur = '#3b6fd1', palier = 0, armes = { inf: 1 }, marche = false, leger = qualite.niveau === 'leger' } = {}) {
-  const p = Math.max(0, Math.min(5, palier | 0)), P = PALIERS[p], c = compoTroupe(armes, leger);
-  const k = `troupe|${couleur}|${p}|${c.ligne},${c.leg},${c.cav},${c.art}|${marche ? 1 : 0}|${leger ? 1 : 0}`;
-  const dessin = pas => (L, ex) => marche ? troupeEnMarche(L, ex, P, couleur, c, leger, pas) : troupeAuRepos(L, ex, P, couleur, c, leger);
+export function maillageTroupe({ couleur = '#3b6fd1', palier = 0, armes = { inf: 1 }, marche = false, leger = qualite.niveau === 'leger', genres } = {}) {
+  const p = Math.max(0, Math.min(5, palier | 0)), P = PALIERS[p], c = compoTroupe(armes, leger), G = genresTroupe(genres, c);
+  const t = [G.inf, G.leg, G.cav, G.art].map(l => l.map(g => g || '').join(',')).join(';'), tenues = /[a-z]/.test(t) ? '|' + t : '';  // (sans tenue propre : la clé d'avant)
+  const k = `troupe|${couleur}|${p}|${c.ligne},${c.leg},${c.cav},${c.art}|${marche ? 1 : 0}|${leger ? 1 : 0}${tenues}`;
+  const dessin = pas => (L, ex) => marche ? troupeEnMarche(L, ex, P, couleur, c, leger, pas, G) : troupeAuRepos(L, ex, P, couleur, c, leger, G);
   const r = enCache(k, dessin(0.22)), grp = groupe(r);
   if (marche) {  // l'autre pas : mêmes figurines, jambes inversées, montrées en alternance
     const r2 = enCache(k + '|b', dessin(-0.22)), b = [new THREE.Mesh(r2.g, MAT), ...(r2.o ? [new THREE.Mesh(r2.o, CONT)] : [])];

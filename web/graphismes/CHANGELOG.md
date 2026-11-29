@@ -3,6 +3,35 @@
 Numérotation : on change le premier chiffre quand un jeu doit adapter son code (fonction renommée, format d'état modifié),
 le deuxième pour un ajout (nouveau modèle, nouvelle animation), le troisième pour une correction.
 
+## 2.35.0 — 2026-11-29
+
+Demandes de web_conquete (plateau de campagne, tenues des régiments, plantations, scènes ; ajout, rien ne change pour un jeu qui ne
+s'en sert pas).
+
+- `plateau.js` : les bras de mer ne se replient plus aux virages serrés : la demi-largeur est bornée au rayon de courbure local
+  (`bornerLargeur(pts, larg)`, exporté) pour l'eau, le fond de sable et le liseré de roche ; les deux points d'une descente d'une case
+  à l'autre ont la même perpendiculaire ; le bras est posé à 0,03 au-dessus de la case (au-dessus d'une forêt voisine où il déborde).
+- `plateau.js` : `eclaircir(points)` : les arbres sur l'emprise de points `{ x, z, r }` s'ajourent en trame dans le shader des arbres,
+  sans rien rebâtir (au plus 32 points ; buissons, rochers et ombres restent) ; `toon.js` `fusion()` porte l'attribut `pied`.
+- `plateau.js` : `etat.degages` (facultatif), lu par `construire(carte, etat)` et `majEtat` : le décor de ces cases est dégagé sans
+  changer leur teinte ; quand seules elles changent, seul le décor est refait.
+- `plateau.js` : `mares` (facultatif, dans la carte) : les lacs plus petits qu'une case (une case, ou `{ case, taille, dx, dz }`),
+  eau au contour irrégulier avec fond de sable et liseré de roche ; arbres et rochers s'en écartent, pas de champs.
+- `modeles.js` : `maillageTroupe({ …, genres })` habille les régiments propres de chaque arme (`genres = { inf, leg, cav, art }`, un
+  genre ou `{ genre: part }`, à partir du premier rang), `genresTroupe(genres, compo)` ; sans `genres`, les mêmes figurines et la même
+  clé de cache. À pied : `garde` (bonnet à poil), `highlander` (kilt, bonnet à plumes), `janissaire` (bonnet blanc à voile), `turban`,
+  `guerrier` (torse nu, plumes) ; à cheval : `garde`, `uhlan` (chapska, lance à flamme), `aile` (hussard ailé), `cosaque` (bonnet de
+  fourrure, lance), `turban` (bouclier rond), `guerrier` (cavalier des Plaines) ; artillerie : `canon(L, P, x, z, attele, 'fusees')`,
+  le chevalet lance-fusées. Maquette `troupes.html` : « Régiments ».
+- `modeles.js` : les plantations suivent `niveau` (1 : trois rangs ; 2 : cinq rangs, séchoir ou moulin agrandi ; 3 : sucrerie ou
+  manufacture et sa cheminée), dans la clé du cache des `plantation_*`. Maquette `batiments-empire.html` : les trois niveaux.
+- `agents.js` : cinq scènes de plus dans `sceneMission` (réussie et manquée) : `inciter`, `voler_tech`, `universite`, `denoncer`,
+  `expulsion` ; `TYPES_MISSION` : douze types. Maquette `agents.html`.
+- `marine.js` : `sceneInterception({ case, proprio, navires, armee: { proprio, effectif, perdus }, epoque, duree })` : les chaloupes
+  d'une armée en cabotage sous trois bordées, une part coule, les autres rebroussent chemin ; rend la durée (9 s),
+  `sceneInterception(null)` l'efface. Maquette `marine-empire.html` (« Interception d'un cabotage »).
+- `outils/essai-plateau-eau.mjs` (sans navigateur, dans la CI).
+
 ## 2.34.0 — 2026-11-24
 
 Les agents sur la carte (demandés par web_conquete, SPEC-POLITIQUE module 4, W6 ; ajout, rien ne change pour un jeu qui ne s'en sert pas).

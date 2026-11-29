@@ -53,7 +53,6 @@ Reste :
 - **Vitesse** : la cible de 1,5 s n'est pas atteinte (profil plat ; le gros gain viendrait des structures typées au lieu
   des `Val`). Les repères des chemins sur l'eau coûtent 0,25 s et 19 Mo au premier chemin sur la carte Monde (à mesurer
   sur Raspberry).
-- **Scènes d'agents propres** (inciter, voler une technologie, poste à l'université, dénoncer, expulsion) : web_engine.
 
 ## 4. Page et rendu — fait côté jeu le 28/11/2026
 
@@ -63,16 +62,14 @@ bretonnes et lagune de Venise ; flotte ennemie perdue de vue qui gagne sa balise
 hors de la vue rejouée quand on y va ; clairière sous une troupe arrêtée, colonne masquée dans une ville ; bâtiments à
 hexagone fixe ; plus de lumières 2D en double la nuit, calques 2D teintés selon l'heure.
 
-**Demandes à web_engine** (le dépôt n'était pas accessible depuis cette session ; détail dans `SPEC-EMPIRE.md`) :
-1. `rendu/plateau.js` `troncon()` / `ruban()` : borner la demi-largeur au rayon de courbure (derniers traits du
-   Saint-Laurent aux virages serrés).
-2. `rendu/modeles.js` `plantation()` : trois niveaux distincts (le jeu passe déjà `niveau`).
-3. `rendu/plateau.js` `eclaircir(points)` : arbres ajourés sous les troupes en marche.
-4. `rendu/plateau.js` `construire()` : lire `etat.degages` (dégager sans changer la teinte).
-5. `rendu/marine.js` `sceneInterception(...)` : une vraie scène de chaloupes interceptées.
-6. `rendu/plateau.js` `mares: [cases]` : les lacs plus petits qu'un hexagone.
-7. Figurines propres pour la Garde (bonnets à poil), Highlanders, uhlans, hussards ailés, cosaques, guerriers des Bois ;
-   une variante d'artillerie pour les fusées de Mysore (`SPEC-UNITES.md`).
+**Demandes à web_engine : faites le 29/11/2026** (web_engine 2.35.0, branche `claude/jolly-franklin-sm7v6k` de web_engine,
+**pas encore fusionnée dans `main`** de web_engine : à fusionner, puis `outils/maj-graphismes.sh` sur `main`) : bras de mer sans
+repli aux virages (`bornerLargeur`), arbres ajourés sous les troupes (`eclaircir`, plus de clairières), `etat.degages` (prêt, non
+utilisé par le jeu), mares des lacs plus petits qu'un hexagone, plantations à trois niveaux, tenues propres des régiments (Garde,
+Highlanders, janissaires, turbans, guerriers des Bois, uhlans, hussards ailés, cosaques, fusées de Mysore ; aussi en 2D sur les
+cartes d'unité), scènes d'agents (inciter, voler une technologie, université, dénoncer, expulsion) et d'interception en chaloupes.
+Reste : plantations pas vues dans une vraie partie coloniale ; ombres et buissons restent pleins sous les troupes ; sur une case de
+pleine mer, les chaloupes interceptées ne rejoignent pas la côte ; la coiffure des cavaliers se voit peu sur les cartes d'unité.
 
 Défauts restants : l'étiquette de Détroit recouvre en partie « Rivière de Détroit » ; la lagune de Venise ne fait qu'un
 petit ruban à 20 km ; une bataille navale hors de la vue n'est rejouée que si la vue y va dans les deux minutes.

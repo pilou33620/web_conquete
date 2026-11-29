@@ -221,3 +221,22 @@ plateau.construire({ ...carte, bras: [[fond, case2, case3, mer], { cases: estuai
 const t = maillageTroupe({ couleur: '#3b6fd1', palier: 0, armes: { inf: 1500, leg: 300, cav: 400, art: 300 }, marche: true });
 t.position.set(x, y, z); t.rotation.y = Math.atan2(dx, dz); t.userData.avance = true; scene.add(t);
 ```
+
+### Tenues propres et plantations à trois niveaux (2.35.0)
+
+- **Tenues propres des figurines (`modeles.js`) :** `maillageTroupe({ …, genres })` habille les régiments propres de chaque arme :
+  `genres = { inf, leg, cav, art }`, pour chacune un genre (toutes ses figurines) ou `{ genre: part }` (cette part de ses figurines, à
+  partir du premier rang ; les autres restent celles du palier) ; `genresTroupe(genres, compo)` donne la liste des genres de chaque
+  figurine. Sans `genres`, les figurines (et la clé du cache) sont celles d'avant. À pied (`fantassin(L, P, x, z, roy, genre, pas)`, et
+  donc `soldat(parent, roy, palier, genre)` de `guerre_commun.js`) : `'garde'` (bonnet à poil, plastron blanc), `'highlander'` (kilt,
+  bonnet bleu à plumes), `'janissaire'` (bonnet blanc à voile, robe longue), `'turban'` (cipayes), `'guerrier'` (torse nu, pagne,
+  plumes, écharpe à la couleur du camp). À cheval : `'garde'` (bonnet à poil, cheval noir), `'uhlan'` (chapska, lance à flamme),
+  `'aile'` (hussard ailé : cuirasse, ailes dans le dos, longue lance), `'cosaque'` (bonnet de fourrure, caftan sombre, lance),
+  `'turban'` (bouclier rond, sabre), `'guerrier'` (cavalier des Plaines, cheval pie, lance et bouclier). Artillerie : `'fusees'`
+  (chevalet lance-fusées, porté en marche : sans attelage), aussi `canon(L, P, x, z, attele, 'fusees')`. Le porte-drapeau et le
+  servant prennent la tenue de toute l'infanterie de ligne (ou des tirailleurs d'une armée sans ligne). Maquette : `troupes.html`,
+  « Régiments ».
+- **Plantations à trois niveaux :** `maillageBatiment({ cle: 'plantation_…', niveau })` (le niveau entre dans la clé du cache, comme pour
+  `hotel`) : 1, la maison de maître et trois rangs (le moulin du sucre sous un appentis) ; 2, cinq rangs, le séchoir ou le moulin agrandi
+  (la case à bouillir du sucre, un second séchoir sur le devant) ; 3, la sucrerie ou la manufacture et sa haute cheminée. Maquette :
+  `batiments-empire.html` (rangée « Plantations aux trois niveaux », et le village d'essai suit le niveau choisi).
