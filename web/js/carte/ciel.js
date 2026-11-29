@@ -140,7 +140,7 @@ export class Ciel {
     // (de loin, la carte sert à jouer : le voile s'allège pour que les noms et les chiffres restent lisibles)
     const teinte = TEINTE_HEURE[AMB.heure], fort = clamp((z - 2) / 16, 0.45, 1);
     if (teinte && mp.hex) {
-      // (plateau 3D : l'heure vient de son éclairage, web_engine nuit.js, posé par hex/plateau.js : lune, fenêtres, lueurs, phares ;
+      // (plateau 3D : l'heure vient de son éclairage, web_engine_3D Ambiance, posée par hex/plateau.js : fenêtres, lueurs, phares ;
       // la nuit, à peine un voile translucide pour les calques 2D, armées et étiquettes, qu'elle n'éclaire pas)
       if (AMB.heure === 'nuit') { ctx.fillStyle = `rgba(10,16,46,${0.12 * fort})`; ctx.fillRect(0, 0, W, H); }
     } else if (teinte) {

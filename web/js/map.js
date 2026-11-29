@@ -372,7 +372,7 @@ export class MapView {
     if (this.plateau) return true;
     if (this.plateauKo) return false;
     try {
-      // (le canevas du moteur graphique web_engine, posé sous celui-ci par hex/plateau.js)
+      // (le conteneur du moteur graphique web_engine_3D, posé sous celui-ci par hex/plateau.js)
       this.cv3 = document.getElementById('carte');
       this.plateau = new Plateau(this, this.cv3);
     } catch (e) {

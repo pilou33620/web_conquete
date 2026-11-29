@@ -13,6 +13,40 @@ tuiles en relief, ombrage à trois tons, contours sombres, maisons et arbres en 
 
 Le détail des villes, des villages et des bâtiments de bataille est plus poussé que sur les maquettes.
 
+## Le moteur web_engine_3D (29/11/2026)
+
+Décision du 29/11/2026 : tout le rendu du plateau passe sur le moteur **web_engine_3D**
+(<https://github.com/pilou33620/web_engine_3D>) : piliers hexagonaux à flancs clairs, eau à profondeur, végétation
+instanciée qui ploie au vent, lumière de l'heure (ciel, ombres, fenêtres et halos la nuit), météo (pluie, orage, neige,
+brume…), particules (fumées), oiseaux et lucioles, post-traitement (occlusion ambiante, halo, étalonnage). Il remplace la
+bibliothèque web_engine (section suivante, gardée pour l'histoire).
+
+- **Paquet** : `outils/maj-graphismes.sh` clone web_engine_3D et regroupe son moteur (`src/engine`), ses modules de
+  web_engine portés sur sa grille (`src/anciens` : bâtiments d'époque, armées, marine) et three.js en un seul module,
+  `web/graphismes/moteur3d.js` (point d'entrée : `outils/moteur3d.js`), sans étape de construction pour le joueur ; la CI le
+  rebâtit au commit de `VERSION.json` et le compare (`--verifier`), le lundi `graphismes.yml` propose la mise à jour.
+  **Les graphismes se modifient dans web_engine_3D, jamais dans `web/graphismes/`.**
+- **Adaptateur** (`web/js/hex/plateau.js`) : même interface pour `map.js` qu'avant. La fenêtre de `carte-moteur.js`
+  (niveaux de détail inchangés) devient la grille du moteur, centrée sur son origine (une cellule par case : indices
+  identiques à ceux des modules de web_engine). Hauteurs d'après le terrain (plaine, colline, montagne en deux paliers, eau
+  profonde ou haut-fond), biomes forêt, prairie, roche, sable. De loin (ou en décor clairsemé), seules les forêts et les
+  montagnes portent des arbres.
+- **Caméra** : une caméra orthographique remplace celle du moteur et reçoit à chaque image la vue inclinée du jeu ; le
+  moteur ne tourne pas sa propre boucle : `image()` avance ses systèmes et dessine, appelée par la boucle de `map.js`.
+- **Bâtiments** : ceux du catalogue du moteur (époque de l'année : 1700, 1750, 1789, 1816), avec leur vie (artisans, bêtes,
+  fumées, ailes des moulins, drapeaux, fenêtres allumées la nuit) et les liaisons entre cases voisines (rues, champs) ; les
+  modèles du catalogue étant aux couleurs d'un royaume de démonstration, chaque camp en a une copie recolorée. Version
+  incendiée après un pillage ; chantiers des emplacements en `maillageEnChantier`. Vignettes du panneau rendues hors écran.
+- **Rubans** posés sur les piliers : rivières et bras de mer, chemins du jeu (routes royales plus larges et plus claires ;
+  le réseau de routes du moteur relierait toutes les cases de route voisines), liserés des territoires entre deux camps.
+- **Heure et temps** : l'heure du jeu en heure du moteur (transition de deux secondes), le temps sous la caméra en météo du
+  moteur, la neige au sol du jeu gardée même sans flocons ; saison des bâtiments (`setSaison`).
+- **Qualité** : Légère, Normale, Riche = Basse, Moyenne, Haute du moteur (Moyenne sur écran tactile, Haute ailleurs par
+  défaut) ; les paliers automatiques baissent d'un cran passé le palier 1, coupent les ombres, la définition, le décor.
+- **Perdu par rapport à web_engine** (pas dans web_engine_3D) : passants et charrettes des routes, troupeaux, barques
+  (`vie.js`, `faune.js`), vagues des côtes ; la vie fine des quartiers près du regard (`quartiers.js`, possible avec l'état
+  des villes à fabriquer) ; ponts dessinés ; parcellaire des champs.
+
 ## Le moteur commun web_engine (18/11/2026)
 
 Décision du 18/11/2026 : tout le moteur graphique du plateau passe sur la bibliothèque commune **web_engine**

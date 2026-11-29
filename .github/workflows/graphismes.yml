@@ -1,14 +1,14 @@
 name: graphismes
 
-# Chaque lundi (ou à la demande), installe la dernière bibliothèque graphique de web_engine ; si elle a changé,
-# pousse la branche maj-graphismes et ouvre une demande de fusion. Modèle : web_engine/outils/jeu/graphismes.yml.
+# Chaque lundi (ou à la demande), rebâtit le module graphique depuis le dernier web_engine_3D ; s'il a changé,
+# pousse la branche maj-graphismes et ouvre une demande de fusion.
 on:
   schedule:
     - cron: '17 6 * * 1'
   workflow_dispatch:
     inputs:
       ref:
-        description: 'Branche, étiquette ou commit de web_engine'
+        description: 'Branche, étiquette ou commit de web_engine_3D'
         default: main
 
 permissions:
@@ -20,7 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Installer la bibliothèque
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Bâtir le module graphique
         run: bash outils/maj-graphismes.sh "${{ inputs.ref || 'main' }}"
       - name: Demande de fusion si elle a changé
         env:
@@ -28,9 +31,9 @@ jobs:
         run: |
           git add -A
           if git diff --cached --quiet; then echo "graphismes déjà à jour"; exit 0; fi
-          v=$(python3 -c "import json,glob; print(json.load(open(glob.glob('**/graphismes/VERSION.json', recursive=True)[0]))['version'])")
+          v=$(python3 -c "import json; print(json.load(open('web/graphismes/VERSION.json'))['commit'][:7])")
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B maj-graphismes
-          git commit -m "Graphismes : bibliothèque web_engine $v"
+          git commit -m "Graphismes : web_engine_3D $v"
           git push -f origin maj-graphismes
-          gh pr create --head maj-graphismes --title "Graphismes : bibliothèque web_engine $v" --body "Mise à jour automatique depuis web_engine (outils/maj-graphismes.sh)." || echo "demande déjà ouverte, ou création de demandes interdite aux actions dans les réglages du dépôt"
+          gh pr create --head maj-graphismes --title "Graphismes : web_engine_3D $v" --body "Mise à jour automatique depuis web_engine_3D (outils/maj-graphismes.sh)." || echo "demande déjà ouverte, ou création de demandes interdite aux actions dans les réglages du dépôt"

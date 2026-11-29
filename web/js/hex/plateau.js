@@ -1,17 +1,18 @@
-// La carte de campagne en plateau d'hexagones (SPEC-HEX.md), dessinée par le moteur graphique commun web_engine
-// (web/graphismes/rendu : scène, terrain et nature, saisons et neige, liserés des territoires, bâtiments d'époque).
-// Ce fichier ne dessine rien lui-même : il traduit la carte et l'état du jeu pour le moteur, et cale sa caméra sur la
-// caméra 2D du jeu. Les graphismes se modifient dans web_engine, jamais ici (outils/maj-graphismes.sh).
+// La carte de campagne en plateau d'hexagones (SPEC-HEX.md), dessinée par le moteur graphique web_engine_3D
+// (web/graphismes/moteur3d.js : piliers hexagonaux, eau, végétation, bâtiments d'époque vivants, lumière de l'heure, météo,
+// particules, post-traitement). Ce fichier ne dessine presque rien lui-même : il traduit la carte et l'état du jeu pour le
+// moteur, et cale sa caméra sur la caméra 2D du jeu. Les graphismes se modifient dans web_engine_3D (outils/maj-graphismes.sh).
 //
-// - Carte : hex/carte-moteur.js met les cases de 1 km au format du moteur ; seule une fenêtre autour de la caméra est
-//   bâtie, en hexagones de 4 km de près et plus grands de loin (niveaux de détail), refaite quand la vue en sort.
-// - Caméra : le moteur a sa caméra en perspective et ses gestes ; ici sa caméra reçoit à chaque image la vue inclinée
-//   orthographique du jeu (grille.js : K, C), si bien que les calques 2D (vie, armées, interface, map.js) tombent pile
-//   sur le plateau. Son canevas (#carte) est sous celui du jeu, qui garde les gestes.
-// - Rendu : la boucle du moteur continue d'animer, mais l'image n'est dessinée que par image(), appelée par la boucle
-//   de map.js : à chaque image si les animations sont permises, sinon seulement quand quelque chose a changé.
-// - Vie : celle du moteur (vie.js, faune.js, eau.js), dans son style : passants, charrettes, bêtes, travaux des champs,
-//   bateaux, oiseaux, vagues ; la vie dessinée en 2D (carte/vie.js) ne sert plus qu'à la carte classique.
+// - Carte : hex/carte-moteur.js met les cases de 1 km au format de carte de web_engine ; seule une fenêtre autour de la caméra
+//   est bâtie, en hexagones de 4 km de près et plus grands de loin (niveaux de détail), refaite quand la vue en sort. Ici, la
+//   fenêtre devient la grille du moteur (mêmes hexagones, pointe en haut, rayon 1), centrée sur son origine.
+// - Caméra : orthographique, inclinée comme la vue du jeu (grille.js : K, C), calée à chaque image, si bien que les calques 2D
+//   (vie, armées, interface, map.js) tombent pile sur le plateau. Le conteneur du moteur (#carte) est sous le canevas du jeu,
+//   qui garde les gestes. Le moteur ne tourne pas sa propre boucle : image(), appelée par la boucle de map.js, avance ses
+//   systèmes et dessine, à chaque image si les animations sont permises, sinon seulement quand quelque chose a changé.
+// - Bâtiments : ceux du catalogue du moteur (époques de 1700 à 1816), aux couleurs du camp, avec leur vie (artisans, fumées,
+//   ailes des moulins, fenêtres allumées la nuit) ; rivières, chemins et liserés des territoires en rubans posés sur les piliers.
+// - Armées et marine : les modules de web_engine portés sur la grille du moteur (src/anciens de web_engine_3D), comme avant.
 import { K, C, SQ3, clamp, hache } from './grille.js';
 import { Niveau, choisirPas, cadrer, couvre, fenetre, indexEn, routesDe } from './carte-moteur.js';
 import { AMB, meteoEn } from '../carte/ambiance.js';
@@ -21,109 +22,139 @@ import { ArmeesPlateau } from './armees.js';
 
 export { K, C };
 
-// le moteur démarre à l'import de scene.js et dessine dans <canvas id="carte"> : posé sous la carte du jeu
-// (rien dans les workers qui peignent les tuiles, peintre.js : ils importent map.js sans avoir de page)
+// rien dans les workers qui peignent les tuiles (peintre.js : ils importent map.js sans avoir de page)
 const PAGE = typeof document !== 'undefined';
-let cv = PAGE ? document.getElementById('carte') : null;
-const carte2d = PAGE ? document.getElementById('map') : null;
-if (!cv && carte2d) {
-  cv = document.createElement('canvas'); cv.id = 'carte'; cv.setAttribute('aria-hidden', 'true');
-  carte2d.parentNode.insertBefore(cv, carte2d);
-}
-// sans WebGL, scene.js échoue à l'import : la carte classique prend le relais (map.js, initPlateau)
-let E = null, calage = null;
+const CLE_Q = 'conquete.plateau.qualite';   // réglage de la qualité (menu ☰) : 'auto', ou un niveau (leger, normal, riche)
+const NIVEAU_MOTEUR = { leger: 'basse', normal: 'moyenne', riche: 'haute' };
+const D = 400;   // recul de la caméra orthographique (unités du moteur)
+let X = null, e = null, cont = null;
 if (PAGE) try {
-  // (vie : gens, bêtes, charrettes et bateaux du moteur ; faune : oiseaux migrateurs, poissons ; eau : vagues des côtes)
-  // (monde : animerPose, les ailes des moulins, les drapeaux et les fumées des cheminées des bâtiments posés)
-  // (SPEC-EMPIRE, P2) les étiquettes HTML du moteur (etiquettes.js, importé par monde.js et marine.js) prennent leur calque
-  // #etiquettes à l'import et se posent après la caméra de la boucle du moteur : le calque d'abord, et la caméra recalée
-  // sur celle du jeu avant elles (calage), sinon elles tomberaient à côté
+  const carte2d = document.getElementById('map');
+  cont = document.getElementById('carte');
+  if (!cont && carte2d) { cont = document.createElement('div'); cont.id = 'carte'; cont.setAttribute('aria-hidden', 'true'); carte2d.parentNode.insertBefore(cont, carte2d); }
+  // (SPEC-EMPIRE, P2) les étiquettes HTML des modules de web_engine (marine) prennent leur calque #etiquettes à l'import
   if (!document.getElementById('etiquettes')) { const d = document.createElement('div'); d.id = 'etiquettes'; carte2d?.after(d); }
-  (await import('../../graphismes/rendu/scene.js')).apresCamera(() => calage?.());
-  // (modernes, animations, toon : les habitants et les pièces mobiles des bâtiments des emplacements, SPEC-EMPIRE module 4)
-  // (nuit : l'éclairage de l'heure du jeu, sans meteo.js : fenêtres, lueurs et feux des phares la nuit)
-  const [S, P, M, R, V, W, , , MO, A, T, N] = await Promise.all(['scene', 'plateau', 'modeles', 'routes', 'vie', 'monde', 'faune', 'eau', 'modernes', 'animations', 'toon', 'nuit']
-    .map(m => import(`../../graphismes/rendu/${m}.js`)));
-  const r = S.renderer, rendre = r.render.bind(r);
-  r.render = () => {};   // la boucle du moteur ne dessine plus : image() le fait, caméra calée
-  E = { S, P, M, R, V, W, MO, A, T, N, rendre: () => rendre(S.scene, S.camera), rendreScene: rendre };
-  S.cam.auto = false;
-  P.decorProgressif(6);   // (le décor se pose par morceaux de 6 ms par image : changer de vue n'arrête plus l'image)
-  // (SPEC-EMPIRE, P2) la marine du moteur (marine.js, adaptée par hex/marine.js) ; sans elle, le plateau reste
-  E.Mar = await import('../../graphismes/rendu/marine.js').catch(e => { console.warn('Marine de web_engine indisponible', e); return null; });
-} catch (e) {
-  console.warn('Moteur graphique web_engine indisponible', e);
-  cv?.remove(); cv = null;
+  X = await import('../../graphismes/moteur3d.js');
+  let reglage = null;
+  try { reglage = new URLSearchParams(location.search).get('qualite') || localStorage.getItem(CLE_Q); } catch (err) { /* stockage indisponible */ }
+  // (sans réglage : la qualité moyenne sur un écran tactile, la haute ailleurs)
+  const tactile = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  e = new X.Engine(cont, { quality: NIVEAU_MOTEUR[reglage] || (tactile ? 'moyenne' : 'haute') });
+  // la caméra du jeu : orthographique (fov : la taille des particules et des flocons, calée sur l'échelle, caler)
+  const cam = new X.THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2 * D);
+  cam.fov = 30; e.camera = e.rig.cam = cam; e.rig.enabled = false;
+  e.weather = e.add(new X.Weather(e));
+  e.ambiance = e.add(new X.Ambiance(e)); e.ambiance.setShadowSize(e.q.shadow);
+  e.terrain = e.add(new X.Terrain(e));
+  e.vegetation = new X.Vegetation(e);
+  e.buildings = e.add(new X.Buildings(e));
+  e.particles = e.add(new X.Particles(e));
+  e.lights = e.add(new X.LightPools(e));
+  e.ambient = e.add(new X.Ambient(e));
+  e.liaisons = e.add(new X.Liaisons(e));
+  e.buildings.setPlotStyle('herbe');   // (bâtiments posés sur l'herbe, sans dalle : époques passées)
+  e.scene.add(X.S.scene); X.S.prendreCamera(cam);
+  e.post.build();   // (le post-traitement avec la caméra du jeu)
+} catch (err) {
+  console.warn('Moteur graphique web_engine_3D indisponible', err);
+  cont?.remove(); cont = null; e = null;
 }
 
 const RANG = { capitale: 0, fort: 1, ville: 2, village: 3 };
 const SAISON = { hiver: 0, printemps: 1, 'été': 2, ete: 2, automne: 3 };
-// seuls les bâtiments de web_engine qui ont un sens vus de haut sur la carte de campagne (on n'y bâtit pas une ville
-// pièce à pièce) : grande ville (immeubles au cœur, maisons de pierre autour), petite ville, village, fort, et dans
-// les campagnes des fermes et des moulins
+// seuls les bâtiments qui ont un sens vus de haut sur la carte de campagne (on n'y bâtit pas une ville pièce à pièce) :
+// grande ville, petite ville, village, fort, et dans les campagnes des fermes et des moulins
 const COEUR = { capitale: 'immeuble', ville: 'maison', village: 'cabane', fort: 'citadelle' };
 const QUARTIERS = ['maison_pierre'];
 const FERMES = 0.06, MOULINS = 0.02;   // part des hexagones cultivés qui portent une ferme, un moulin
 const epoqueDe = an => an < 1750 ? 'ancien' : an < 1789 ? 'lumieres' : an < 1816 ? 'empire' : 'industrie';
-const D = 400;   // recul de la caméra orthographique (unités du moteur)
-// l'heure du jeu (carte/ambiance.js) dans le vocabulaire du moteur (nuit.js, eclairage : lumière de la scène, et climat : qui est
-// dehors, fenêtres, lueurs, phares, lucioles)
-const HEURE = { matin: { jour: 0.7, aube: 0.3, nuit: 0, phase: 'aube' }, midi: 'jour', soir: { aube: 1, nuit: 0.2, phase: 'crepuscule' }, nuit: 'nuit' };
-const NIV_VILLE = { capitale: 4, fort: 2, ville: 3, village: 1 };
-// (SPEC-EMPIRE, module 4) les bâtiments des emplacements qui se posent au bord de l'eau (côté +x du modèle, tourné vers elle)
+// l'heure du jeu (carte/ambiance.js) en heure du moteur (Ambiance : lumière, ciel, fenêtres, lueurs)
+const HEURE = { matin: 8, midi: 13, soir: 19.2, nuit: 0.5 };
+// le temps du jeu (carte/ambiance.js, meteoEn) en météo du moteur
+const METEO = { pluie: 'pluie', orage: 'orage', tempete: 'tempete', neige: 'neige', brume: 'brume', brouillard: 'brume', couvert: 'nuageux', nuages: 'nuageux' };
+const NEUTRE = '#8d8a7a';
+// (SPEC-EMPIRE, module 4) les bâtiments des emplacements qui se posent au bord de l'eau (le moteur les tourne vers elle)
 const MER = new Set(['port', 'chantier_naval', 'cale_seche', 'phare']);
-const PRES_PX = 90;   // largeur d'un hexagone à l'écran (px) à partir de laquelle les bâtiments des emplacements s'animent
 const VIG = 128;      // côté des vignettes des bâtiments (px de l'image), pour le panneau de la place
-const CLE_Q = 'conquete.plateau.qualite';   // réglage de la qualité (menu ☰) : 'auto', ou un niveau du moteur (leger, normal, riche)
+// les terrains de web_engine (carte-moteur.js : 0 mer, 1 haut-fond, 2 lac, 3 sable, 4 plaine, 5 colline, 6 montagne) en
+// hauteur du dessus des piliers du moteur (la mer à 0)
+const HAUT = [-0.9, -0.3, -0.25, 0.1, 0.14, 0.42, 0.98];
+
+// Les bâtiments du catalogue sont aux couleurs d'un royaume de démonstration (ROY) : chaque camp a ses types, recolorés.
+// Une couleur de sommet multiple de celle de ROY (ombrée par le modèle) prend le même multiple de celle du camp.
+const ROY = '#2f5fa8';
+function teinte(type, couleur) {
+  if (!couleur || couleur === ROY || !X.CATALOG[type]) return type;
+  const id = `${type}~${couleur}`;
+  if (X.CATALOG[id]) return id;
+  const T = X.THREE, a = new T.Color(ROY), b = new T.Color(couleur), base = X.MODELS[type];
+  const recolorer = (col, n) => {
+    for (let i = 0; i < n * 3; i += 3) {
+      const k = col[i] / a.r;
+      if (k > 0.2 && k < 1.6 && Math.abs(col[i + 1] / a.g - k) < 0.04 * k && Math.abs(col[i + 2] / a.b - k) < 0.04 * k) { col[i] = b.r * k; col[i + 1] = b.g * k; col[i + 2] = b.b * k; }
+    }
+  };
+  X.CATALOG[id] = { ...X.CATALOG[type], hidden: true };
+  X.MODELS[id] = (rng, v) => {
+    const m = base(rng, v);
+    recolorer(m.body.col, m.body.col.length / 3);
+    for (const p of m.parts) { const c = p.geo.attributes.color; if (c) { recolorer(c.array, c.count); c.needsUpdate = true; } }
+    return m;
+  };
+  e.buildings.models[id] = new Array(X.CATALOG[id].variants || 1);
+  return id;
+}
 
 export class Plateau {
-  // mp : la carte (map.js) ; canvas : le canevas du moteur (#carte)
-  constructor(mp, canvas) {
-    if (!E) throw new Error('moteur graphique indisponible (WebGL)');
-    this.mp = mp; this.cv = canvas;
+  // mp : la carte (map.js) ; cont : le conteneur du moteur (#carte)
+  constructor(mp, conteneur) {
+    if (!e) throw new Error('moteur graphique indisponible (WebGL)');
+    this.mp = mp; this.cv = conteneur;
     this.niveaux = new Map();     // pas → Niveau (la carte entière à ce niveau de détail)
     this.lieux = new Map();       // id de la place → { n, t, hex, cle } (t, hex : centres en unités du plateau, 10 par hexagone)
     this.g = { f: 4 / SQ3 / 10 }; // km par unité du plateau (combat.js, towns.js), au niveau en cours
-    this.villes = new E.S.THREE.Group(); E.S.scene.add(this.villes);
     this.fen = null; this.saison = 2; this.neige = 0; this.era = null;
     this.fac = null; this.codes = null; this.colors = {};
     this.st = null; this.cleCam = ''; this.tCam = 0; this.tRendu = 0; this.sale = true;
-    this.emp = []; this.sigEmp = ''; this.posesEmp = [];   // bâtiments des emplacements : [place, hexagone, clé, eau], leurs poses
-    this.habitants = new E.S.THREE.Group(); E.S.scene.add(this.habitants);
-    this.vies = new Map(); this.animSale = false;           // clé → modèle animé (modernes.js) des bâtiments à l'écran
+    this.emp = []; this.sigEmp = '';                        // bâtiments des emplacements : [place, hexagone, clé, eau, avancement]
+    this.habitants = new X.THREE.Group(); X.S.scene.add(this.habitants);   // (les bâtiments en chantier)
     this.chantiers = new Map();                             // clé (avancement compris) → bâtiment en chantier posé (maillageEnChantier)
     this.vignettes = new Map();                             // clé, couleur, époque → image du bâtiment
-    this.marine = E.Mar ? new Marine(this, E.Mar) : null;   // (SPEC-EMPIRE, P2 : flottes, blocus, comptoirs, balises)
-    this.armees = new ArmeesPlateau(this, E);               // les armées de près, en figurines (hex/armees.js)
-    calage = () => { if (this.fen && this.camJeu) this.caler(...this.camJeu); };
-    // (qualité : le niveau du moteur choisi (?qualite=, menu) ou deviné ; en automatique, le régulateur baisse les paliers de
-    // qualite.js quand les images se suivent trop lentement, et les remonte)
+    // rivières et liserés des territoires : des rubans posés sur les piliers
+    this.matRuban = new X.THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 });
+    this.rivieres = null; this.liseres = null;
+    this.marine = new Marine(this, X.Mar);                 // (SPEC-EMPIRE, P2 : flottes, blocus, comptoirs, balises)
+    this.armees = new ArmeesPlateau(this, { S: X.S, M: X.M, P: X.P });   // les armées de près, en figurines (hex/armees.js)
+    // (qualité : le niveau choisi (?qualite=, menu) ou deviné ; en automatique, le régulateur baisse les paliers de qualite.js
+    // quand les images se suivent trop lentement, et les remonte)
     let reglage = null;
-    try { reglage = new URLSearchParams(location.search).get('qualite') || localStorage.getItem(CLE_Q); } catch (e) { /* stockage indisponible */ }
-    this.manuel = E.S.NIVEAUX_QUALITE.includes(reglage) ? reglage : null;
-    this.base = E.S.qualite.niveau; this.q = PALIERS[0]; this.palier = 0; this.nRendus = 0;
-    this.regul = new Regulateur(); this.regul.saute = this.base === 'leger' ? new Set([1]) : null;   // (sans ombres, le palier 1 ne change rien)
+    try { reglage = new URLSearchParams(location.search).get('qualite') || localStorage.getItem(CLE_Q); } catch (err) { /* stockage indisponible */ }
+    this.manuel = NIVEAU_MOTEUR[reglage] ? reglage : null;
+    this.base = e.qualityId; this.q = PALIERS[0]; this.palier = 0; this.nRendus = 0;
+    this.regul = new Regulateur();
+    this.heure = null; this.h0 = this.h1 = 13; this.tHeure = -1e9;
   }
-  // le réglage du menu : 'auto', ou un niveau du moteur que le régulateur ne touche plus
+  // le réglage du menu : 'auto', ou un niveau que le régulateur ne touche plus
   reglerQualite(v) {
-    try { localStorage.setItem(CLE_Q, v); } catch (e) { /* le choix vaut pour cette visite */ }
-    this.manuel = E.S.NIVEAUX_QUALITE.includes(v) ? v : null;
-    if (this.manuel) { E.S.reglerQualite(v); this.base = v; }
-    this.regul = new Regulateur(); this.regul.saute = this.base === 'leger' ? new Set([1]) : null;
+    try { localStorage.setItem(CLE_Q, v); } catch (err) { /* le choix vaut pour cette visite */ }
+    this.manuel = NIVEAU_MOTEUR[v] ? v : null;
+    if (this.manuel) this.base = NIVEAU_MOTEUR[v];
+    this.regul = new Regulateur();
     this.appliquer(0);
   }
-  qualiteTexte() { return `${this.manuel || 'auto'} ${E.S.qualite.niveau} palier ${this.palier} ×${E.S.renderer.getPixelRatio().toFixed(2)}`; }
-  // un palier de qualite.js : niveau du moteur (ombres), définition, habitants, décor, vie, cadence
+  qualiteTexte() { return `${this.manuel || 'auto'} ${e.qualityId} palier ${this.palier} ×${e.renderer.getPixelRatio().toFixed(2)}`; }
+  // un palier de qualite.js : niveau du moteur (plus bas d'un cran passé le palier 1), ombres, définition, décor, vie, cadence
   appliquer(p) {
-    const q = PALIERS[p], avant = this.q;
+    const q = PALIERS[p], avant = this.q, ordre = ['ultra', 'haute', 'moyenne', 'basse'];
     this.q = q; this.palier = p;
-    // (un palier automatique n'est pas retenu comme le choix de l'appareil ; web_engine clairsème le décor et coupe la vie)
-    E.S.reglerQualite(q.ombres ? this.base : 'leger', { retenir: false, echelle: q.echelle, decor: q.decor, vie: q.vie });
-    // (fenêtre rebâtie à la prochaine image : moins de cases, ou les parcelles ôtées avec le décor clairsemé, batir ; les deux
-    // vont ensemble dans PALIERS)
+    const niv = p >= 2 ? ordre[Math.min(3, ordre.indexOf(this.base) + 1)] : this.base;
+    if (niv !== e.qualityId) e.setQuality(niv);
+    e.ambiance.sun.castShadow = q.ombres;
+    e.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, e.q.dpr) * q.echelle); e.post.resize();
+    X.S.qualite.niveau = niv === 'basse' ? 'leger' : 'normal'; X.S.qualite.vie = q.vie;   // (figurines des armées allégées)
+    // (fenêtre rebâtie à la prochaine image : moins de cases, ou la végétation clairsemée)
     if (q.cases !== avant.cases || q.decor !== avant.decor) this.refaire = true;
-    if (q.vie !== avant.vie) this.majVie();
-    this.animSale = this.sale = true;
+    this.sale = true;
   }
 
   niveau(pas, leger) {
@@ -175,7 +206,7 @@ export class Plateau {
         .map(k => [k, g.voisins(g.liste[k]).find(v => N.estEau(v.i))?.i ?? -1]);
     }
   }
-  // les bâtiments des emplacements des places, posés autour d'elles : [id de la place, hexagone, clé web_engine, hexagone
+  // les bâtiments des emplacements des places, posés autour d'elles : [id de la place, hexagone, clé du bâtiment, hexagone
   // d'eau voisin ou −1, avancement du chantier (0 à 1) ou null s'il est achevé]. Seules les places dont la vue donne les
   // emplacements (`chains` : celles du joueur) en ont ; ceux du bord de l'eau d'abord, sur les hexagones qui la touchent. Un
   // chantier (file `q`, `kind: "slot"`) est placé comme le bâtiment qu'il sera (un niveau de plus : à la place de l'ancien).
@@ -208,78 +239,46 @@ export class Plateau {
   batir(v, cx, cy) {
     const N = this.niveau(v.pas, v.leger), f = cadrer(N, cx, cy, v.l, v.h);
     this.refaire = false;
+    // (la fenêtre centrée sur l'origine du moteur : sa texture de profondeur de l'eau couvre la grille autour de l'origine ;
+    // ligne du centre paire, le décalage des lignes impaires reste le même)
+    f.cc = f.l >> 1; f.rc = (f.h >> 1) & ~1; f.ox += SQ3 * f.cc; f.oz += 1.5 * f.rc;
     this.N = N; this.fen = f; f.niv = v.niv; this.g.f = f.u / 10;
-    const C = this.C = fenetre(N, f, N.ville, N.routes.sansPont), n = C.l * C.h;
-    // (le moteur reçoit l'état avec la carte : il ne bâtit le décor qu'une fois, la moitié du temps d'arrêt quand la vue change)
-    // les routes de la fenêtre (indices de la fenêtre) : le moteur les trace (routes.js) et n'y met pas de champs
+    const Cm = this.C = fenetre(N, f, N.ville, N.routes.sansPont);
+    // les routes de la fenêtre (indices de la fenêtre)
     this.chemins = N.routes.paires.map(([a, b, niv]) => [this.local(a), this.local(b), niv]).filter(([a, b]) => a >= 0 && b >= 0);
-    this.routes = this.chemins;
-    if (N.leger || !this.q.decor) {
-      // de loin, pas de parcelles : le moteur n'en trace pas sur une case où passe une route (routes de l'état, pas tracées) ;
-      // ni en décor clairsemé (qualité automatique) : le clairsemé de web_engine les garde, et elles doublent alors les
-      // triangles de près sur l'Europe et le Monde
-      this.routes = [];
-      for (let i = 0; i < n; i += 2) this.routes.push([i, Math.min(i + 1, n - 1)]);
-    }
-    E.P.hexagonesSimples(N.leger);   // (de loin, hexagones de moins d'une trentaine de pixels : sans flancs cachés ni petites pièces)
-    E.P.construire(C, this.etatDuMoteur());
-    E.R.majRoutes(this.chemins);   // (après l'état : le moteur pose les routes sur les hauteurs des cases)
+    e.grid = this.grille(Cm, f, N.leger || !this.q.decor);
+    e.terrain.build(e.grid);
+    X.S.brancher(e); X.P.nouvelleCarte();   // (les modules de web_engine sur cette grille : indices = ceux de la fenêtre)
     this.lieuxDu(N);
     this.batirVilles();
-    this.marine?.maj(this.st, true);   // (SPEC-EMPIRE, P2 : les indices de case ont changé)
+    this.batirRivieres();
+    this.batirLiseres();
+    this.marine.maj(this.st, true);   // (SPEC-EMPIRE, P2 : les indices de case ont changé)
     this.sale = true;
   }
-  // la vie du moteur (vie.js) : passants des places, charrettes des routes, travaux des champs, fermes et moulins, bêtes,
-  // bateaux. Seulement de près (hexagones de 4 cases, décor complet) : de loin, on ne verrait pas les figures.
-  majVie() {
-    if (!this.C) return;
-    const N = this.N, villes = [], batiments = [], an = this.st?.year || this.mp.epoque?.year || 1700;
-    const proprio = o => Math.max(-1, this.codes?.indexOf?.(o) ?? -1);
-    if (!N.leger && this.q.vie) {   // (qualité la plus sobre : pas de vie)
-      for (const [id, p] of N.places) {
-        const ns = this.lieux.get(id)?.ns, c = this.local(p.hex[0]);
-        if (c < 0) continue;
-        villes.push({ id, case: c, proprio: proprio(ns?.o), capitale: p.n.type === 'capitale', niveau: NIV_VILLE[p.n.type] || 1,
-          pop: ns?.pop ?? p.n.pop0, assiegee: !!(ns?.sg || ns?.bk) });
-        p.hex.forEach((k, j) => { const i = this.local(k); if (i >= 0) batiments.push({ id: id * 8 + j, cle: j ? 'maison_pierre' : COEUR[p.n.type] || 'maison', case: i, reste: 0, face: 0, ville: id, proprio: proprio(ns?.o) }); });
-      }
-      for (const [k, cle] of N.campagne) { const i = this.local(k); if (i >= 0) batiments.push({ id: 5e5 + k, cle, case: i, reste: 0, face: 0, proprio: -1 }); }
+  // la grille du moteur (HexGrid) d'après la carte de la fenêtre : une cellule par case, à l'indice de la case
+  grille(Cm, f, clair) {
+    const g = Object.create(X.HexGrid.prototype), n = Cm.l * Cm.h;
+    g.cells = new Array(n); g.map = new Map(); g.seed = `${f.pas}:${f.c0}:${f.r0}`;
+    for (let i = 0; i < n; i++) {
+      const c = i % Cm.l - f.cc, r = ((i / Cm.l) | 0) - f.rc, q = c - ((r - (r & 1)) >> 1), t = Cm.terrain[i];
+      let h = HAUT[t];
+      if (t === 6) h += hache(c, r, 5) < 0.4 ? 0.28 : 0;   // (les massifs en deux paliers)
+      const biome = t === 0 ? 'deep' : t < 3 ? 'shallow' : t === 3 ? 'beach' : t === 6 ? 'rock' : Cm.foret[i] ? 'forest' : 'grass';
+      const cell = { q, r, i, x: SQ3 * (c + (r & 1) / 2), z: 1.5 * r, h, biome, temp: 0.5, moist: 0.5 };
+      g.cells[i] = cell; g.map.set(q + ',' + r, cell);
     }
-    E.V.majVie({ batiments, villes, routes: N.leger || !this.q.vie ? [] : this.chemins.map(([a, b]) => [a, b]), saison: this.saison, tour: 0, mois: 0,
-      epoque: { cle: epoqueDe(an) }, royaumes: (this.codes || []).map((c, id) => ({ id, couleur: this.colors[c] || '#999999' })),
-      cases: { foret: this.C.foret, proprio: this.habite || [] }, meteo: { genre: 'soleil' } });
-  }
-  // le temps qu'il fait sous la caméra, pour la vie du moteur (l'heure : eclairage, image)
-  majClimat(cam) {
-    const c = E.V.climat, k = meteoEn(cam.x, cam.y);
-    Object.assign(c, { genre: k, pluie: ['pluie', 'orage', 'tempete'].includes(k), neige: k === 'neige',
-      vent: k === 'tempete' ? 1.4 : k === 'orage' ? 1 : k === 'pluie' ? 0.6 : 0.3, gel: this.neige ? 0.6 : 0, saison: this.saison });
+    for (const c of g.cells) c.n = X.DIRS.map(([dq, dr]) => g.get(c.q + dq, c.r + dr) || null);
+    for (const c of g.cells) c.coast = c.h >= 0 && c.n.some(v => v && v.h < 0);
+    g.radius = Math.max(Cm.l, Cm.h);
+    g.extent = Math.max(SQ3 * (Cm.l / 2 + 1), 1.5 * (Cm.h / 2 + 1));
+    g.clair = clair;
+    return g;
   }
   // centre d'un hexagone de la grille entière, en unités du moteur (grille entière : la fenêtre en est décalée de ox, oz)
   centre(N, k) { const t = N.g.liste[k]; return [t.x / 10, t.z / 10]; }
   local(k) { const G = this.N.g.cols, c = k % G - this.fen.c0, r = ((k / G) | 0) - this.fen.r0; return c >= 0 && r >= 0 && c < this.fen.l && r < this.fen.h ? r * this.fen.l + c : -1; }
 
-  // ce que l'état change au plateau du moteur : saison, neige, territoires (liserés aux couleurs des camps)
-  etatMoteur() { if (this.C) { E.P.majEtat(this.etatDuMoteur()); this.sale = true; } }
-  etatDuMoteur() {
-    const C = this.C, n = C.l * C.h, proprio = new Array(n).fill(-1), W = this.mp.W, royaumes = [];
-    if (this.fac) {
-      for (let i = 0; i < n; i++) {
-        const k = C.gl(i), t = this.N.g.liste[k];
-        if (!this.N.jeu[k] || this.N.estEau(k)) continue;
-        const x = Math.floor(t.gx), y = Math.floor(t.gy);   // (le camp de la case de 1 km au centre de l'hexagone)
-        if (x >= 0 && y >= 0 && x < W && y < this.mp.H) proprio[i] = this.fac[y * W + x];
-      }
-      this.codes.forEach((c, id) => royaumes.push({ id, couleur: this.colors[c] || '#999999' }));
-    }
-    // (les hexagones des places et des fermes sont bâtis : le moteur n'y met ni décor ni buisson sous le bâtiment)
-    this.emp = this.emplacements(); this.sigEmp = this.emp.map(e => e[1]).join();
-    const batiments = [...this.N.ville, ...this.emp.map(e => e[1])].map(k => ({ case: this.local(k) })).filter(b => b.case >= 0);
-    // (pour la vie du moteur, une case de terre du jeu est habitée même sans camp : bêtes dans les prés, fleurs)
-    this.habite = proprio.map((o, i) => o >= 0 ? o : this.N.jeu[C.gl(i)] && !this.N.estEau(C.gl(i)) ? 99 : -1);
-    return { cases: { arbres: C.arbres, foret: C.foret, proprio }, batiments, routes: this.routes, forts: [], royaumes,
-      saison: this.saison, meteo: { neige_sol: this.neige } };
-  }
   // les places de ce niveau (combat.js et guerre.js y posent sièges et batailles), en unités du plateau (10 par hexagone)
   lieuxDu(N) {
     for (const [id, p] of N.places) {
@@ -304,170 +303,168 @@ export class Plateau {
       l.ns = ns;
     }
     if (change && this.fen) this.batirVilles();
-    try { this.marine?.maj(st); } catch (e) { console.error('Marine', e); }   // (SPEC-EMPIRE, P2 : flottes et blocus de cet état ; une erreur du rendu n'arrête pas la page)
+    try { this.marine.maj(st); } catch (err) { console.error('Marine', err); }   // (SPEC-EMPIRE, P2 : flottes et blocus de cet état ; une erreur du rendu n'arrête pas la page)
   }
-  // les bâtiments des places de la fenêtre, aux couleurs du camp qui les tient et au style de l'année
+  // les bâtiments des places, des campagnes et des emplacements de la fenêtre, aux couleurs du camp qui les tient et au style de
+  // l'année ; puis la végétation (pas sous les bâtiments) et les chemins
   batirVilles() {
-    for (const o of [...this.villes.children]) this.villes.remove(o);   // (géométries partagées, gardées par le cache du moteur)
-    for (const id of this.poses || []) E.W.oublierPose(id);
-    this.poses = [];
-    // (ids numériques : le moteur en tire la phase des fumées et des drapeaux)
-    const animer = (b, couleur) => { const id = 1e6 + this.poses.length; this.poses.push(id); E.W.animerPose(id, b.mesh, b.anim, couleur); };
-    const N = this.N, f = this.fen, an = this.st?.year || this.mp.epoque?.year || 1700, epoque = epoqueDe(an);
+    const B = e.buildings, grid = e.grid, N = this.N, f = this.fen, an = this.st?.year || this.mp.epoque?.year || 1700, epoque = epoqueDe(an);
+    B.clear();
+    for (const c of grid.cells) c.road = c.reserve = false;
+    const neutre = this.mp.rules?.neutral_color || NEUTRE;
+    const poser = (i, cle, couleur, ruine = false) => {
+      const cell = grid.cells[i], type = `${epoque}_${cle}${ruine ? '_ruine' : ''}`;
+      if (!cell || !X.CATALOG[type]) return;
+      if (cell.h < 0) cell.h = 0.14;   // (une place au bord de l'eau : jamais sous les flots)
+      B.add(cell, ruine ? type : teinte(type, couleur), { animate: false, variant: cle === 'hotel' ? 4 : undefined, rng: () => hache(i, 3, 11) });
+    };
     for (const [id, p] of N.places) {
-      const loc = p.hex.map(k => this.local(k));
-      if (loc[0] < 0) continue;
-      const ns = this.lieux.get(id)?.ns, couleur = this.colors[ns?.o] || this.mp.rules?.neutral_color || '#8d8a7a', ruine = ns?.lv?.[0] === 'incendie';
-      p.hex.forEach((k, j) => {
-        if (loc[j] < 0) return;
-        const cle = j === 0 ? COEUR[p.n.type] || 'maison' : QUARTIERS[(j - 1) % QUARTIERS.length];
-        const b = E.M.maillageBatiment({ cle, couleur, epoque, saison: this.saison, neige: this.neige, ruine: ruine && j === 0 });
-        const [x, z] = this.centre(N, k);
-        b.mesh.position.set(x - f.ox, E.P.dessus(loc[j]), z - f.oz);
-        this.villes.add(b.mesh); animer(b, couleur);
-      });
+      const ns = this.lieux.get(id)?.ns, couleur = this.colors[ns?.o] || neutre, ruine = ns?.lv?.[0] === 'incendie';
+      p.hex.forEach((k, j) => { const i = this.local(k); if (i >= 0) poser(i, j === 0 ? COEUR[p.n.type] || 'maison' : QUARTIERS[(j - 1) % QUARTIERS.length], couleur, ruine && j === 0); });
     }
-    for (const [k, cle] of N.campagne) {
-      const i = this.local(k); if (i < 0) continue;
-      const b = E.M.maillageBatiment({ cle, epoque, saison: this.saison, neige: this.neige }), [x, z] = this.centre(N, k);
-      b.mesh.position.set(x - f.ox, E.P.dessus(i), z - f.oz);
-      this.villes.add(b.mesh); animer(b, this.mp.rules?.neutral_color || '#8d8a7a');
-    }
-    // (SPEC-EMPIRE, module 4) les bâtiments des emplacements, comme le village d'essai de web_engine (batiments-empire.html) ;
-    // quand leurs hexagones changent, le décor du moteur est refait dessous (majEtat), au plus quand un chantier commence
-    // (sinon, rien que la liste : un chantier qui avance ou s'achève reste sur son hexagone)
-    const emp = this.emplacements();
-    if (emp.map(e => e[1]).join() !== this.sigEmp) this.etatMoteur(); else this.emp = emp;
-    this.posesEmp = [];
+    for (const [k, cle] of N.campagne) { const i = this.local(k); if (i >= 0) poser(i, cle, neutre); }
+    // (SPEC-EMPIRE, module 4) les bâtiments des emplacements ; un chantier : le bâtiment monté jusqu'à son avancement sous ses
+    // échafaudages, ouvriers au travail (maillageEnChantier de web_engine), gardé tant que son avancement ne change pas
+    this.emp = this.emplacements(); this.sigEmp = this.emp.map(x => x[1]).join();
     const chantiers = new Map();
     for (const [id, k, cle, eau, av] of this.emp) {
       const i = this.local(k); if (i < 0) continue;
-      const ns = this.lieux.get(id)?.ns, couleur = this.colors[ns?.o] || this.mp.rules?.neutral_color || '#8d8a7a', ruine = ns?.lv?.[0] === 'incendie';
-      const [x, z] = this.centre(N, k);
+      const ns = this.lieux.get(id)?.ns, couleur = this.colors[ns?.o] || neutre;
+      if (av == null) { poser(i, cle, couleur, ns?.lv?.[0] === 'incendie'); continue; }
+      const cell = grid.cells[i], c = `${k}|${cle}|${couleur}|${epoque}|${this.saison}|${this.neige}|${av}`;
+      let m = this.chantiers.get(c);
+      const neuf = !m;
+      if (neuf) { m = X.A.maillageEnChantier({ cle, couleur, epoque, saison: this.saison, neige: this.neige, av }); this.habitants.add(m.groupe); }
       // (le modèle a l'eau du côté +x : tourné vers l'hexagone d'eau voisin)
-      const [ex, ez] = eau >= 0 ? this.centre(N, eau) : [x + 1, z], rot = Math.atan2(z - ez, ex - x);
-      if (av != null) {
-        // un chantier (animations.js maillageEnChantier : le bâtiment monté jusqu'à av, échafaudage et ouvriers) : gardé tant que
-        // son avancement ne change pas, rebâti sinon (10 à 15 ms), jeté quand le chantier finit ou sort de la fenêtre
-        const c = `${k}|${cle}|${couleur}|${epoque}|${this.saison}|${this.neige}|${av}`;
-        let m = this.chantiers.get(c);
-        const neuf = !m;
-        if (neuf) { m = E.A.maillageEnChantier({ cle, couleur, epoque, saison: this.saison, neige: this.neige, av }); this.habitants.add(m.groupe); }
-        m.groupe.position.set(x - f.ox, E.P.dessus(i), z - f.oz); m.groupe.rotation.y = rot;
-        if (neuf) E.MO.animer(m);   // (après la pose : animer relève la place de ses fumées)
-        chantiers.set(c, m);
-        continue;
-      }
-      const b = E.M.maillageBatiment({ cle, couleur, epoque, saison: this.saison, neige: this.neige, ruine });
-      b.mesh.position.set(x - f.ox, E.P.dessus(i), z - f.oz); b.mesh.rotation.y = rot;
-      this.villes.add(b.mesh); animer(b, couleur);
-      if (!ruine) this.posesEmp.push({ cle: `${k}|${cle}|${couleur}|${epoque}`, k, bat: cle, couleur, epoque, boites: b.boites, x, z, y: b.mesh.position.y, rot });
+      const [x, z] = this.centre(N, k), [ex, ez] = eau >= 0 ? this.centre(N, eau) : [x + 1, z];
+      m.groupe.position.set(cell.x, X.P.dessus(i), cell.z); m.groupe.rotation.y = Math.atan2(z - ez, ex - x);
+      if (neuf) X.MO.animer(m);   // (après la pose : animer relève la place de ses fumées)
+      cell.reserve = true; chantiers.set(c, m);
     }
-    for (const [c, m] of this.chantiers) if (!chantiers.has(c)) E.T.jeter(m.groupe);
+    for (const [c, m] of this.chantiers) if (!chantiers.has(c)) X.T.jeter(m.groupe);
     this.chantiers = chantiers;
-    this.animSale = true;
-    this.majVie();
+    // (pas d'arbres sur les chemins, tracés en rubans par batirRivieres)
+    if (!N.leger && this.q.decor) for (const [a, b] of this.chemins) { grid.cells[a].road = grid.cells[b].road = true; }
+    this.vegetation();
     this.sale = true;
   }
-  // les habitants et les pièces mobiles des bâtiments des emplacements (animations.js de web_engine) : seulement de tout près
-  // (hexagone d'au moins PRES_PX à l'écran), animations permises, et pour les bâtiments à l'écran ; chaque modèle est assemblé
-  // une fois, un seul par image (10 à 15 ms chacun), et jeté quand il sort de la vue. Rend vrai s'il en reste à assembler.
-  animes(cam, vw, vh, anim) {
-    const N = this.N, voulu = new Map();
-    if (anim && this.q.habitants && N && !N.leger && N.pas * cam.z >= PRES_PX) {
-      const hx = vw / 2 / cam.z + N.pas, hy = vh / 2 / (cam.z * K) + N.pas;
-      for (const p of this.posesEmp) {
-        const t = N.g.liste[p.k];
-        if (Math.abs(t.gx - cam.x) < hx && Math.abs(t.gy - cam.y) < hy) voulu.set(p.cle, p);
+  // la végétation de la fenêtre ; de loin (ou en décor clairsemé), seulement les forêts et les massifs
+  vegetation() {
+    const V = e.vegetation, grid = e.grid;
+    V.clear();
+    let s = 0x9e3779b9 ^ grid.seed.length;
+    const rng = () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909)) >>> 0) / 4294967296;
+    rng.int = (a, b) => a + Math.floor(rng() * (b - a + 1)); rng.pick = arr => arr[Math.floor(rng() * arr.length)];
+    for (const c of grid.cells) if (!grid.clair || c.biome === 'forest' || c.biome === 'rock') V.populateCell(c, rng);
+    V.rebuild();
+  }
+  // les rubans de la fenêtre, posés sur les piliers : rivières (d'un centre d'hexagone au suivant), bras de mer (plus larges) et,
+  // par-dessus, les chemins du jeu (le treillis de routes du moteur relierait toutes les cases de route voisines)
+  batirRivieres() {
+    if (this.rivieres) { e.scene.remove(this.rivieres); this.rivieres.geometry.dispose(); }
+    const T = X.THREE, mb = new X.MeshBuilder(), cs = e.grid.cells, UP = [0, 1, 0];
+    const EAU = new T.Color(0x4c95c8), TERRE = new T.Color(0xb39a72), ROYALE = new T.Color(0xcdb68a);
+    const ruban = (ch, w, col, dy) => ch.forEach((i, k) => {
+      const a = cs[i], y = Math.max(a.h, 0) + dy;
+      for (let d = 0; d < 6; d++) {   // (un hexagone à chaque nœud : les coudes sont pleins)
+        const a0 = Math.PI / 3 * d, a1 = a0 + Math.PI / 3;
+        mb.tri([a.x, y, a.z], [a.x + Math.cos(a0) * w, y, a.z + Math.sin(a0) * w], [a.x + Math.cos(a1) * w, y, a.z + Math.sin(a1) * w], col, col, col, UP);
+      }
+      const b = cs[ch[k + 1]]; if (!b) return;
+      const yb = Math.max(b.h, 0) + dy, dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1, nx = -dz / L * w, nz = dx / L * w;
+      mb.quad([a.x + nx, y, a.z + nz], [b.x + nx, yb, b.z + nz], [b.x - nx, yb, b.z - nz], [a.x - nx, y, a.z - nz], col, col, col, col, UP);
+    });
+    for (const ch of this.C.rivieres) ruban(ch, 0.17, EAU, 0.012);
+    for (const ch of this.C.bras) ruban(ch, 0.42, EAU, 0.012);
+    if (!this.N.leger && this.q.decor) for (const [a, b, niv] of this.chemins) ruban([a, b], niv >= 3 ? 0.1 : 0.07, niv >= 3 ? ROYALE : TERRE, 0.018);
+    this.rivieres = new T.Mesh(mb.build(), this.matRuban); this.rivieres.receiveShadow = true;
+    e.scene.add(this.rivieres);
+  }
+  // les liserés des territoires : une bande aux couleurs du camp le long des bords de ses hexagones qui touchent un autre camp
+  batirLiseres() {
+    if (this.liseres) { e.scene.remove(this.liseres); this.liseres.geometry.dispose(); this.liseres = null; }
+    if (!this.fac || !this.C) return;
+    const T = X.THREE, mb = new X.MeshBuilder(), cs = e.grid.cells, W = this.mp.W, UP = [0, 1, 0], cols = new Map();
+    const proprio = cs.map(c => {
+      const k = this.C.gl(c.i), t = this.N.g.liste[k];
+      if (!this.N.jeu[k] || c.h < 0) return -1;
+      const x = Math.floor(t.gx), y = Math.floor(t.gy);   // (le camp de la case de 1 km au centre de l'hexagone)
+      return x >= 0 && y >= 0 && x < W && y < this.mp.H ? this.fac[y * W + x] : -1;
+    });
+    for (const c of cs) {
+      const o = proprio[c.i];
+      if (o < 0) continue;
+      let col = cols.get(o);
+      if (!col) cols.set(o, col = new T.Color(this.colors[this.codes?.[o]] || '#999999'));
+      const y = c.h + 0.008;
+      for (let d = 0; d < 6; d++) {
+        const v = c.n[d];
+        if (!v || proprio[v.i] < 0 || proprio[v.i] === o) continue;   // (entre deux camps seulement)
+        const [x0, z0] = X.CORNERS[d], [x1, z1] = X.CORNERS[(d + 1) % 6];
+        mb.quad([c.x + x0 * 0.88, y, c.z + z0 * 0.88], [c.x + x1 * 0.88, y, c.z + z1 * 0.88], [c.x + x1 * 0.7, y, c.z + z1 * 0.7], [c.x + x0 * 0.7, y, c.z + z0 * 0.7], col, col, col, col, UP);
       }
     }
-    for (const [cle, m] of this.vies) if (!voulu.has(cle)) { E.T.jeter(m.groupe); this.vies.delete(cle); }
-    let budget = 1;
-    for (const [cle, p] of voulu) {
-      let m = this.vies.get(cle);
-      if (!m) {
-        if (!budget--) return true;
-        m = E.MO.modele(E.A.animationsAncien(p.bat, p.epoque, p.boites, p.couleur), p.k);
-        this.vies.set(cle, m); this.habitants.add(m.groupe); m.groupe.rotation.y = p.rot;
-        m.groupe.position.set(p.x - this.fen.ox, p.y, p.z - this.fen.oz);
-        E.MO.animer(m);
-      } else m.groupe.position.set(p.x - this.fen.ox, p.y, p.z - this.fen.oz);   // (la fenêtre a pu être refaite : son origine bouge)
-    }
-    this.sale = true;
-    return false;
+    this.liseres = new T.Mesh(mb.build(), this.matRuban); this.liseres.userData.noAO = true;
+    e.scene.add(this.liseres);
   }
 
   // la vignette d'un bâtiment (clé web_engine) pour le panneau de la place : une image (data: PNG à fond transparent)
-  // rendue par le moteur dans un coin de son canevas, aussitôt redessiné, et gardée ; null tant que le plateau n'est pas prêt,
+  // rendue par le moteur dans une cible hors écran, et gardée ; null tant que le plateau n'est pas prêt,
   // undefined pour « plus tard » : deux nouvelles par tranche de 50 ms, la liste des chaînes se remplit sans figer la page
-  vignette(cle, couleur = '#8d8a7a', an = 1700) {
+  vignette(cle, couleur = NEUTRE, an = 1700) {
     const epoque = epoqueDe(an), k = `${cle}|${couleur}|${epoque}`;
     if (this.vignettes.has(k)) return this.vignettes.get(k);
-    const r = E.S.renderer, T = E.S.THREE, px = VIG, cote = px / r.getPixelRatio(), H = r.domElement.height;
-    if (!this.fen || r.domElement.width < px || H < px) return null;
+    if (!this.fen) return null;
     const now = performance.now();
     if (now - (this.vigT || 0) > 50) { this.vigT = now; this.vigN = 0; }
     if (this.vigN++ >= 2) return undefined;
+    const T = X.THREE, r = e.renderer, px = VIG;
     if (!this.vigScene) {
       const sc = new T.Scene(), soleil = new T.DirectionalLight(0xfff0d4, 2.6);
       soleil.position.set(4, 8, 6); sc.add(new T.HemisphereLight(0xeef7ff, 0x7d8466, 1.5), soleil);
-      this.vigScene = { sc, cam: new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 50) };
+      const cible = new T.WebGLRenderTarget(px, px, { samples: 4 }); cible.texture.colorSpace = T.SRGBColorSpace;
+      this.vigScene = { sc, cam: new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 50), cible, pix: new Uint8Array(px * px * 4) };
     }
-    const { sc, cam } = this.vigScene, { mesh } = E.M.maillageBatiment({ cle, couleur, epoque });
+    const { sc, cam, cible, pix } = this.vigScene, { mesh } = X.M.maillageBatiment({ cle, couleur, epoque });
     sc.add(mesh);
     const bb = new T.Box3().setFromObject(mesh), c = bb.getCenter(new T.Vector3()), R = bb.getSize(new T.Vector3()).length() / 2 * 0.9;
     Object.assign(cam, { left: -R, right: R, top: R, bottom: -R });
     cam.position.copy(c).add(new T.Vector3(1, 0.85, 1.25).setLength(20)); cam.lookAt(c); cam.updateProjectionMatrix();
-    // deux rendus, sur fond noir puis blanc : leur écart donne la transparence (bords adoucis compris)
-    const vp = r.getViewport(new T.Vector4()), ci = r.getScissor(new T.Vector4()), test = r.getScissorTest();
-    r.setViewport(0, 0, cote, cote); r.setScissor(0, 0, cote, cote); r.setScissorTest(true);
-    const [noir, blanc] = [0x000000, 0xffffff].map(fond => {
-      sc.background = new T.Color(fond); E.rendreScene(sc, cam);
-      const c2 = document.createElement('canvas'); c2.width = c2.height = px;
-      const g = c2.getContext('2d', { willReadFrequently: true });
-      g.drawImage(r.domElement, 0, H - px, px, px, 0, 0, px, px);
-      return { c2, g, d: g.getImageData(0, 0, px, px) };
-    });
-    r.setViewport(vp); r.setScissor(ci); r.setScissorTest(test);
+    const fond = r.getClearAlpha(), fondC = r.getClearColor(new T.Color());
+    r.setRenderTarget(cible); r.setClearColor(0x000000, 0); r.clear(); r.render(sc, cam);
+    r.readRenderTargetPixels(cible, 0, 0, px, px, pix);
+    r.setRenderTarget(null); r.setClearColor(fondC, fond);
     sc.remove(mesh);
-    const a = noir.d.data, b = blanc.d.data, bo = [px, px, 0, 0];
-    for (let i = 0; i < a.length; i += 4) {
-      const al = 1 - (b[i] - a[i] + b[i + 1] - a[i + 1] + b[i + 2] - a[i + 2]) / 765;
-      for (let j = 0; j < 3; j++) a[i + j] = al > 0.01 ? Math.min(255, a[i + j] / al) : 0;
-      a[i + 3] = Math.round(al * 255);
-      if (al > 0.04) { const x = (i >> 2) % px, y = (i >> 2) / px | 0; bo[0] = Math.min(bo[0], x); bo[1] = Math.min(bo[1], y); bo[2] = Math.max(bo[2], x + 1); bo[3] = Math.max(bo[3], y + 1); }
-    }
-    noir.g.putImageData(noir.d, 0, 0);
-    // recadrée sur le bâtiment, au carré
-    const l = Math.max(bo[2] - bo[0], bo[3] - bo[1], 1), out = blanc.c2, g2 = blanc.g;
-    g2.clearRect(0, 0, px, px);
-    g2.drawImage(noir.c2, (bo[0] + bo[2] - l) / 2, (bo[1] + bo[3] - l) / 2, l, l, 0, 0, px, px);
-    const url = out.toDataURL('image/png');
+    const cv = document.createElement('canvas'); cv.width = cv.height = px;
+    const g = cv.getContext('2d'), img = g.createImageData(px, px);
+    for (let y = 0; y < px; y++) img.data.set(pix.subarray((px - 1 - y) * px * 4, (px - y) * px * 4), y * px * 4);   // (la cible est à l'envers)
+    g.putImageData(img, 0, 0);
+    const url = cv.toDataURL('image/png');
     this.vignettes.set(k, url);
-    // (le canevas ne garde pas son image : la vue est redessinée avant que le navigateur ne la montre)
-    queueMicrotask(() => { E.rendre(); this.sale = true; });
+    this.sale = true;
     return url;
   }
 
   // ---------------------------------------------------------------- ce que le jeu demande au plateau (map.js)
   // le camp qui tient chaque case de 1 km (indice dans codes) et les couleurs des camps
-  territoire(cellFac, codes, colors) { this.fac = cellFac; this.codes = codes; this.colors = colors; this.etatMoteur(); if (this.fen) this.batirVilles(); }
-  // saison ('hiver'…) et neige au sol : le moteur refait le décor
+  territoire(cellFac, codes, colors) { this.fac = cellFac; this.codes = codes; this.colors = colors; if (this.fen) { this.batirLiseres(); this.batirVilles(); } }
+  // saison ('hiver'…) et neige au sol : bâtiments de la saison (champs, vignes, arbres), neige du moteur
   colorer(saison, neige) {
     const s = SAISON[saison] ?? 2, n = neige ? 0.8 : 0;
     if (s === this.saison && n === this.neige) return;
     this.saison = s; this.neige = n;
-    if (this.fen) { E.P.majSaison(s, n); this.batirVilles(); }
+    X.setSaison(e, s); this.sale = true;
+    if (this.fen) this.batirVilles();
   }
-  // la carte d'époque ('cassini', 'etatmajor' ou null) : le sol teinté au papier (map.js passe le canevas au sépia)
+  // la carte d'époque ('cassini', 'etatmajor' ou null) : le sol teinté au papier (map.js passe le conteneur au sépia)
   papier(era) {
     if (era === this.era) return;
     this.era = era;
-    E.P.MAT_SOL.color.set(era === 'cassini' ? 0xf3e6c4 : era ? 0xf7f0dc : 0xffffff);
+    e.terrain.material.color.set(era === 'cassini' ? 0xf3e6c4 : era ? 0xf7f0dc : 0xffffff);
     this.sale = true;
   }
   // shortcut: le paysage des siècles (pinèdes, marais drainés, vigne roussie, epoque.js 2c) n'a pas d'équivalent dans le
-  // moteur web_engine ; à ajouter à la bibliothèque (graphismes/rendu/plateau.js) si on le veut sur le plateau
+  // moteur web_engine_3D ; à y ajouter si on le veut sur le plateau
   paysage() {}
   // pas d'enceinte dessinée par le moteur sur la carte : les sièges se posent autour du rayon de la place
   murDe() { return null; }
@@ -479,18 +476,16 @@ export class Plateau {
   }
   // hauteur du sol (km) sous un point du jeu : les calques 2D y posent ce qui est debout
   hauteur(x, y) {
-    const f = this.fen;
-    if (!f) return 0;
-    const X = x / f.u - f.ox, Z = y / f.u - f.oz;
-    return E.S.caseA(X, Z) < 0 ? 0 : Math.max(E.P.hauteurEn(X, Z), -0.15) * f.u;
+    const f = this.fen, c = f && e.grid?.at(x / f.u - f.ox, y / f.u - f.oz);
+    return c ? Math.max(c.h, 0) * f.u : 0;
   }
 
   // ---------------------------------------------------------------- chaque image (boucle de map.js)
   // la fenêtre suit la vue (refaite quand la vue en sort ou change de niveau de détail, une fois la caméra posée),
-  // la caméra du moteur est calée sur celle du jeu, et l'image dessinée si quelque chose a changé
+  // la caméra du moteur est calée sur celle du jeu, ses systèmes avancent et l'image est dessinée si quelque chose a changé
   image(cam, vw, vh, dpr, budget = 8, anim = false) {
     const now = performance.now(), cle = `${cam.x.toFixed(3)}|${cam.y.toFixed(3)}|${cam.z.toFixed(4)}|${vw}|${vh}`;
-    if (cle !== this.cleCam) { this.cleCam = cle; this.tCam = now; this.sale = true; this.animSale = true; }
+    if (cle !== this.cleCam) { this.cleCam = cle; this.tCam = now; this.sale = true; }
     const hx = vw / 2 / cam.z, hy = vh / 2 / (cam.z * K), v = [cam.x - hx, cam.x + hx, cam.y - hy, cam.y + hy];
     const voulu = choisirPas(vw, vh, cam.z, K, this.mp.W, this.mp.H, this.q.cases), f = this.fen;
     const dehors = !f || !couvre(f, ...v), detail = f && voulu.niv < f.niv;   // (en zoomant, plus fin ; en dézoomant, la vue sort de la fenêtre)
@@ -502,43 +497,50 @@ export class Plateau {
       const large = f && cam.z < f.z ? choisirPas(vw, vh, cam.z / 1.6, K, this.mp.W, this.mp.H, this.q.cases) : voulu;
       if (loin || now - this.tCam > 250) { this.batir(large.niv === voulu.niv ? large : voulu, cam.x, cam.y); this.fen.z = cam.z; this.regul.attendre(now); }
     } else if (this.refaire) { this.batir(voulu, cam.x, cam.y); this.fen.z = cam.z; }
-    // animations permises : une image à chaque tour de la boucle (30 par seconde au plus en qualité légère), comme dans
-    // les jeux de web_engine ; animations coupées (réglage, mouvement réduit) : seulement quand quelque chose a changé
-    const pas = anim ? Math.max(E.S.qualite.niveau === 'leger' ? 30 : 0, this.q.cadence) : Infinity;
-    if (this.animSale) this.animSale = this.animes(cam, vw, vh, anim);   // (la vue ou les bâtiments ont changé)
-    // (le décor arrive par morceaux : chacun se montre ; quand les images sont lentes, des morceaux plus gros, le quart de
-    // l'intervalle entre deux images : sans carte graphique, le décor de la carte Monde demandait sinon des dizaines d'images)
-    if (E.P.decorEnCours()) { this.sale = true; E.P.decorProgressif(clamp((now - this.tRendu) / 4, 6, 40)); }
+    // animations permises : une image à chaque tour de la boucle (30 par seconde au plus en qualité basse) ; animations
+    // coupées (réglage, mouvement réduit) : seulement quand quelque chose a changé
+    const pas = anim ? Math.max(e.qualityId === 'basse' ? 30 : 0, this.q.cadence) : Infinity;
     // l'heure du jeu (sélecteur de ciel.js) : la lumière de la scène y va en deux secondes, dessinée même sans animations
-    if (AMB.heure !== this.heure) { this.heure = AMB.heure; E.N.eclairage(HEURE[AMB.heure] || 'jour'); this.tHeure = now; }
-    if (now - this.tHeure < 3000) this.sale = true;
+    if (AMB.heure !== this.heure) { this.heure = AMB.heure; this.h0 = e.ambiance.hour; this.h1 = HEURE[AMB.heure] ?? 13; this.tHeure = now; }
+    const th = clamp((now - this.tHeure) / 2000, 0, 1);
+    if (th < 1 || e.ambiance.hour !== this.h1) {
+      let dh = this.h1 - this.h0; if (dh > 12) dh -= 24; else if (dh < -12) dh += 24;   // (par le plus court, minuit compris)
+      e.ambiance.setHour(this.h0 + dh * th * th * (3 - 2 * th)); this.sale = true;
+    }
     if (this.armees.maj(cam)) this.sale = true;   // (les armées de près : posées, tournées, en marche)
     if (!this.sale && now - this.tRendu < pas) return false;
     // (qualité automatique : seulement quand le plateau est dessiné à chaque image, animations permises)
     if (anim && !this.manuel && this.tRendu) { const p = this.regul.noter(now, now - this.tRendu); if (p !== this.palier) this.appliquer(p); }
     this.nRendus++;   // (images dessinées : banc de la fluidité)
-    this.majClimat(cam);
-    this.camJeu = [{ x: cam.x, y: cam.y, z: cam.z }, vw, vh];   // (les étiquettes du moteur se posent avec, calage)
+    const dt = this.tRendu ? Math.min((now - this.tRendu) / 1000, 0.1) : 0;
     this.caler(cam, vw, vh);
-    E.rendre();
+    this.majMeteo(cam);
+    // les systèmes du moteur (météo, lumière, bâtiments et leur vie, particules, oiseaux…), puis les modules de web_engine
+    e.time += dt; X.U.uTime.value = e.time;
+    for (const s of e.systems) s.update?.(dt, e.time, dt);
+    if (this.neige) X.U.uSnow.value = Math.max(X.U.uSnow.value, this.neige);   // (la neige au sol du jeu, même sans flocons)
+    X.V.majClimat(); X.S.image(dt, e.time);
+    e.scene.fog.near = 1e5; e.scene.fog.far = 2e5;   // (pas de brume de distance en vue de dessus : la brume de vallée reste)
+    e.post.render(dt, e.time);
     this.sale = false; this.tRendu = now;
-    // (une fois la première fenêtre décorée, les programmes des shaders encore inconnus se compilent, sans attendre)
-    if (!this.chaud && !E.P.decorEnCours()) { this.chaud = true; E.S.prechauffer().catch(e => console.warn('prechauffer', e)); }
     return true;
+  }
+  // le temps qu'il fait sous la caméra (carte/ambiance.js) : la météo du moteur, qui y passe en douceur
+  majMeteo(cam) {
+    const k = meteoEn(cam.x, cam.y), w = METEO[k] || 'clair';
+    if (w !== e.weather.current) e.weather.set(w);
   }
   // la caméra du moteur : orthographique, inclinée de ELEV, centrée sur la caméra du jeu, à son échelle
   caler(cam, vw, vh) {
-    const S = E.S, f = this.fen, z = cam.z * f.u, hw = vw / 2 / z, hh = vh / 2 / z, cx = cam.x / f.u - f.ox, cz = cam.y / f.u - f.oz, c = S.camera;
+    const f = this.fen, z = cam.z * f.u, hw = vw / 2 / z, hh = vh / 2 / z, cx = cam.x / f.u - f.ox, cz = cam.y / f.u - f.oz, c = e.camera;
     c.position.set(cx, D * K, cz + D * C); c.up.set(0, 1, 0); c.lookAt(cx, 0, cz);
-    c.projectionMatrix.makeOrthographic(-hw, hw, hh, -hh, 1, 2 * D);
-    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
-    c.updateMatrixWorld();
-    // le soleil et ses ombres suivent la vue (placés par la boucle du moteur d'après cam) ; pas de brume en vue de dessus
-    Object.assign(S.cam, { x: cx, z: cz, l: Math.max(cx, 1e4), h: Math.max(cz, 1e4) });
-    S.cam.d = S.cam.cible = clamp(Math.max(hw, hh / K), 6, 120);
-    S.scene.fog.near = 1e5; S.scene.fog.far = 2e5;
+    Object.assign(c, { left: -hw, right: hw, top: hh, bottom: -hh, near: 1, far: 2 * D });
+    c.fov = 2 * Math.atan(hh / D) * 180 / Math.PI;   // (particules et flocons : leur taille à l'écran suit l'échelle de la vue)
+    c.updateProjectionMatrix(); c.updateMatrixWorld();
+    // le soleil, ses ombres, la pluie et les oiseaux suivent le point visé (CameraRig du moteur, qui ne bouge pas seul ici)
+    e.rig.target.set(cx, 0, cz); e.rig.dist = e.rig.goalDist = clamp(Math.max(hw, hh / K) * 1.05, 6, 120);
   }
   pret() { return !!this.fen; }
-  dispose() { E.S.scene.remove(this.villes); E.S.scene.remove(this.habitants); E.S.scene.remove(this.armees.groupe); }
+  dispose() { X.S.scene.remove(this.habitants); X.S.scene.remove(this.armees.groupe); }
 }
 const dist = (g, k, n) => Math.hypot(g.liste[k].gx - n.x, g.liste[k].gy - n.y);
