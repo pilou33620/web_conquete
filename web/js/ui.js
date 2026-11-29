@@ -209,6 +209,24 @@ export class UI {
     this.renderTurn();
   }
 
+  // une question au style du jeu, à la place de confirm() du navigateur : texte (paragraphes séparés par une ligne vide),
+  // titre, libellé du bouton d'accord (danger : en rouge) ; rend une promesse, vraie si le joueur accepte (Échap : non)
+  confirmer(texte, { titre = 'Confirmer', oui = 'Confirmer', non = 'Annuler', danger = false } = {}) {
+    const d = document.createElement('dialog');
+    d.className = 'modal-card confirmer';
+    d.setAttribute('aria-labelledby', 'cf-titre');
+    d.innerHTML = `<form method="dialog"><h2 class="m-title" id="cf-titre">${esc(titre)}</h2>
+      ${String(texte).split(/\n\s*\n/).map(p => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('')}
+      <div class="btns"><button class="btn" value="non">${esc(non)}</button><button class="btn ${danger ? 'danger' : 'primary'}" value="oui">${esc(oui)}</button></div></form>`;
+    document.body.append(d);
+    return new Promise(ok => {
+      d.addEventListener('close', () => { ok(d.returnValue === 'oui'); d.remove(); }, { once: true });
+      d.showModal(); d.querySelector('[value="non"]').focus();   // (le choix sans risque d'abord)
+    });
+  }
+  // passer en force sur des terres fermées : la question du serveur, qui revient à déclarer la guerre
+  confirmerForce(texte) { return this.confirmer(texte, { titre: 'Terres fermées', oui: 'Déclarer la guerre et passer', danger: true }); }
+
   toast(text, kind = '') {
     const t = document.createElement('div');
     t.className = 'toast ' + kind;
@@ -701,7 +719,7 @@ export class UI {
     else { body.x = e.x; body.y = e.y; }
     this.cmd(body, false).then(r => {
       // pas de chemin sans terres fermées : passer en force, c'est déclarer la guerre (le joueur confirme)
-      if (r.confirm) { if (confirm(r.confirm)) this.orderMove(a, e, mode, true); return; }
+      if (r.confirm) { this.confirmerForce(r.confirm).then(oui => oui && this.orderMove(a, e, mode, true)); return; }
       if (r.ok) this.toast(r.msg || 'En marche.', 'good');
     });
   }
@@ -794,7 +812,7 @@ export class UI {
   stopTargeting() { this.targeting = null; this.flottes.vise = null; this.diplo.vise = null; this.map.cv.classList.remove('targeting'); }
 
   // ------------------------------------------------------------------ actions
-  action(act, d, el) {
+  async action(act, d, el) {
     const sel = this.sel;
     switch (act) {
       case 'speed': this.setSpeed(+d.v); break;
@@ -849,7 +867,7 @@ export class UI {
         this.hideBubble();
         const t = this.pendingTrail;
         const send = force => this.cmd({ cmd: 'path', army: t.army, pts: t.pts, tr: this.trMode, force }, false).then(r => {
-          if (r.confirm) { if (confirm(r.confirm)) send(true); return; }
+          if (r.confirm) { this.confirmerForce(r.confirm).then(oui => oui && send(true)); return; }
           if (r.ok) this.toast(r.msg || 'En marche.', 'good');
         });
         if (t) send(false);
@@ -864,7 +882,7 @@ export class UI {
         this.cmd({ cmd: 'conduct', army: d.army || sel.id, value: d.v === '1' });
         break;
       case 'army-act':
-        if (d.confirm && !confirm(d.confirm)) break;
+        if (d.confirm && !await this.confirmer(d.confirm)) break;
         this.cmd({ cmd: 'army_act', army: sel.id, value: d.v });
         break;
       case 'zoom': {
@@ -885,7 +903,7 @@ export class UI {
       case 'rearm': this.cmd(d.node != null ? { cmd: 'rearm', node: +d.node } : { cmd: 'rearm', army: sel.id }); break;
       case 'enroll': {
         const n = +d.n || 0;
-        if (!confirm(d.from === 'neutre' ? `Enrôler ${fmt(n)} prisonniers insurgés ?` : `Enrôler ${fmt(n)} prisonniers ? Leur ${this.st.word || 'département'} vous en voudra.`)) break;
+        if (!await this.confirmer(d.from === 'neutre' ? `Enrôler ${fmt(n)} prisonniers insurgés ?` : `Enrôler ${fmt(n)} prisonniers ? Leur ${this.st.word || 'département'} vous en voudra.`, { titre: 'Prisonniers', oui: 'Enrôler' })) break;
         this.cmd({ cmd: 'enroll', from: d.from });
         break;
       }
@@ -894,7 +912,7 @@ export class UI {
         break;
       case 'spy': {
         const sp = this.rules.spy[d.v];
-        if (d.v === 'saboter' && !confirm(`Envoyer des saboteurs (${sp.cost} livres) ? En cas d’échec, la relation se dégrade.`)) break;
+        if (d.v === 'saboter' && !await this.confirmer(`Envoyer des saboteurs (${sp.cost} livres) ? En cas d’échec, la relation se dégrade.`, { titre: 'Sabotage', oui: 'Envoyer les saboteurs' })) break;
         this.cmd({ cmd: 'spy', node: sel.id, value: d.v });
         break;
       }
@@ -954,7 +972,7 @@ export class UI {
       case 'slot-demolish': {
         const ns = this.st.nodes[sel.id], lvl = ns.slots?.[d.v], s = lvl == null ? null : [d.v, lvl];
         const name = s ? this.slotName(this.md.nodes[sel.id], d.v, s[1] || 1) : d.v;
-        if (!confirm(s && s[1] ?`Démolir « ${name} » ? Le bâtiment est perdu et l’emplacement libéré.` : `Abandonner le chantier de « ${name} » ? Les ressources engagées sont perdues.`)) break;
+        if (!await this.confirmer(s && s[1] ? `Démolir « ${name} » ? Le bâtiment est perdu et l’emplacement libéré.` : `Abandonner le chantier de « ${name} » ? Les ressources engagées sont perdues.`, { titre: s && s[1] ? 'Démolir' : 'Abandonner le chantier', oui: s && s[1] ? 'Démolir' : 'Abandonner', danger: true })) break;
         this.cmd({ cmd: 'slot_demolish', node: sel.id, chain: d.v }).then(r => { if (r.ok) { this.slotSel = null; this.renderPanel(true); } });
         break;
       }
@@ -967,8 +985,13 @@ export class UI {
         const body = { cmd: 'diplo', to: d.to, action: d.v };
         const inp = document.getElementById(`amt-${d.v}-${d.to}`);
         if (inp) body.amount = +inp.value || 0;
-        if ((d.v === 'guerre') && !confirm(`Déclarer la guerre à ${this.rules.factions[d.to].name} ?`)) break;
-        this.cmd(body, d.v !== 'guerre');   // la déclaration de guerre est déjà annoncée par le journal
+        if (d.v === 'guerre') {   // (la déclaration de guerre est déjà annoncée par le journal)
+          const nom = this.rules.factions[d.to].name;
+          this.confirmer(`Déclarer la guerre à ${nom} ? Ses alliés peuvent s’en mêler.`, { titre: 'Déclaration de guerre', oui: 'Déclarer la guerre', danger: true })
+            .then(oui => oui && this.cmd(body, false));
+          break;
+        }
+        this.cmd(body);
         break;
       }
       case 'answer': this.cmd({ cmd: 'answer', id: d.id, accept: d.v === '1' }); break;
@@ -1043,7 +1066,7 @@ export class UI {
         break;
       }
       case 'mainmenu': this.closeModal(); this.onNewGame && this.onNewGame(); break;   // (la partie reste en cours : « Reprendre » depuis le menu)
-      case 'newgame': if (confirm('Abandonner la partie en cours et revenir à l’écran de départ ?')) this.onNewGame && this.onNewGame(); break;
+      case 'newgame': if (await this.confirmer('Abandonner la partie en cours et revenir à l’écran de départ ?', { titre: 'Nouvelle partie', oui: 'Abandonner la partie', danger: true })) this.onNewGame && this.onNewGame(); break;
       case 'selnode-modal': this.closeModal(); this.select({ kind: 'node', id: +d.node }); this.action('center', {}); break;
       // écran de départ
       case 'pick-dept': this.pickDept(d.v); break;

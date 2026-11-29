@@ -197,7 +197,7 @@ export class Politique {
       case 'pol-poste': this.poste = this.poste === d.v ? null : d.v; this.ui.renderModal(true); break;
       case 'pol-renvoyer': {
         const m = this.P?.cabinet?.[d.v];
-        if (m && confirm(`Renvoyer ${m.nom} ? (${this.renvoiTxt(this.P, m)})`)) this.ui.cmd({ cmd: 'politique', sub: 'renvoyer', poste: d.v });
+        if (m) this.ui.confirmer(`Renvoyer ${m.nom} ? (${this.renvoiTxt(this.P, m)})`, { titre: 'Renvoyer un ministre', oui: 'Renvoyer' }).then(oui => oui && this.ui.cmd({ cmd: 'politique', sub: 'renvoyer', poste: d.v }));
         break;
       }
       case 'pol-nommer':

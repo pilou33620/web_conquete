@@ -325,20 +325,20 @@ export class Diplomatie {
       case 'dp-ultimatum': {
         const u = this.ult, e = u.type === 'region' ? { type: 'region', node: u.node } : u.type === 'tribut' ? { type: 'tribut', montant: u.montant, tours: u.tours } : { type: 'rompre', allie: u.allie };
         if (e.node == null && u.type === 'region') break;
-        if (!confirm(`Adresser un ultimatum à ${this.nom(this.cible)} : ${this.texteExigence(e).replace('votre alliance', 'son alliance')} ?`)) break;
+        if (!await this.ui.confirmer(`Adresser un ultimatum à ${this.nom(this.cible)} : ${this.texteExigence(e).replace('votre alliance', 'son alliance')} ?`, { titre: 'Ultimatum', oui: 'Adresser l’ultimatum', danger: true })) break;
         this.envoyer({ sub: 'ultimatum', exigence: e });
         break;
       }
       case 'dp-appel': this.envoyer({ sub: 'appel', contre: document.getElementById('dp-a-contre')?.value }); break;
       case 'dp-rep': {
         const p = this.st.proposals.find(x => x.id === d.id);
-        if (p?.action === 'appel' && d.v === '1' && !confirm(`Déclarer la guerre à ${this.nom(p.contre)} ?`)) break;
+        if (p?.action === 'appel' && d.v === '1' && !await this.ui.confirmer(`Déclarer la guerre à ${this.nom(p.contre)} ?`, { titre: 'Appel aux armes', oui: 'Déclarer la guerre', danger: true })) break;
         await this.ui.cmd({ cmd: 'diplo', sub: 'repondre', id: d.id, accepte: d.v === '1' });
         if (this.ui.modal === 'negocier') this.refaire();
         break;
       }
       case 'dp-liberer':
-        if (!confirm(`Rendre sa liberté à ${this.nom(d.c)} ? Son tribut cesse.`)) break;
+        if (!await this.ui.confirmer(`Rendre sa liberté à ${this.nom(d.c)} ? Son tribut cesse.`, { titre: 'Protectorat', oui: 'Rendre sa liberté' })) break;
         this.ui.cmd({ cmd: 'diplo', sub: 'proposer', cible: d.c, clauses: { donner: [{ type: 'independance' }], recevoir: [] } });
         break;
       case 'dp-independance':
