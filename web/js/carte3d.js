@@ -27,7 +27,7 @@ export class Carte3D {
     this.m = m; this.W = m.W; this.H = m.H;
     // la peinture des terres de la carte 2D, sans la carte 2D (ses tuiles, ses gestes, son animation)
     const land = Object.create(MapView.prototype);
-    Object.assign(land, { W: m.W, H: m.H, terrain: b64(m.terrain), season });
+    Object.assign(land, { W: m.W, H: m.H, terrain: b64(m.terrain), season, epoque: { year: 1700 } });   // (epoque : le style de la mer, map.js styleEra)
     MapView.prototype.buildBases.call(land);
     this.land = land;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });

@@ -35,24 +35,27 @@ bibliothèque web_engine (section suivante, gardée pour l'histoire).
   moteur ne tourne pas sa propre boucle : `image()` avance ses systèmes et dessine, appelée par la boucle de `map.js`.
 - **Bâtiments** : ceux du catalogue du moteur (époque de l'année : 1700, 1750, 1789, 1816), avec leur vie (artisans, bêtes,
   fumées, ailes des moulins, drapeaux, fenêtres allumées la nuit) et les liaisons entre cases voisines (rues, champs) ; les
-  modèles du catalogue étant aux couleurs d'un royaume de démonstration, chaque camp en a une copie recolorée. Version
+  bâtiments aux couleurs exactes du camp (`teinter` de web_engine_3D : modèle, drapeaux et gens assemblés avec sa couleur). Version
   incendiée après un pillage ; chantiers des emplacements en `maillageEnChantier`. Vignettes du panneau rendues hors écran.
-- **Rubans** posés sur les piliers : rivières et bras de mer, chemins du jeu (routes royales plus larges et plus claires ;
-  le réseau de routes du moteur relierait toutes les cases de route voisines), liserés des territoires entre deux camps.
+- **Liserés des territoires** entre deux camps, en rubans posés sur les piliers (`hex/plateau.js`).
+- **Mer** : la pleine mer au plus profond, pour que l'eau de la fenêtre ait la teinte de celle qui l'entoure (sinon la carte
+  Monde montrait un rectangle délavé).
 - **Heure et temps** : l'heure du jeu en heure du moteur (transition de deux secondes), le temps sous la caméra en météo du
   moteur, la neige au sol du jeu gardée même sans flocons ; saison des bâtiments (`setSaison`).
 - **Qualité** : Légère, Normale, Riche = Basse, Moyenne, Haute du moteur (Moyenne sur écran tactile, Haute ailleurs par
   défaut) ; les paliers automatiques baissent d'un cran passé le palier 1, coupent les ombres, la définition, le décor.
-- **Vie, champs et ponts** (29/11/2026, web_engine_3D `b50814d`) : `vie.js`, `faune.js` et `eau.js` de web_engine tournent
+- **Vie, champs, rivières, routes et ponts** (29/11/2026, web_engine_3D `5a12bce`) : `vie.js`, `faune.js` et `eau.js` de web_engine tournent
   dans web_engine_3D sur la grille du moteur. L'adaptateur leur donne la carte de la fenêtre (`nouvelleCarte`) et, de près,
   l'état au format de web_engine (`majVie` : places, bâtiments, chemins, camps des cases) : passants des places, voyageurs,
   cavaliers et charrettes des routes, vaches, moutons et bergers, faune des lisières, travaux des champs selon la saison,
   barques des rivières, bateaux, lucioles, fenêtres la nuit ; oiseaux migrateurs, poissons et vagues des côtes. Tout près du
   regard, la vie des quartiers (`quartiers.js` : marché, promeneurs, linge, lanternes) sur les maisons, tavernes et marchés,
-  d'après les relevés de leurs modèles. Le parcellaire des champs cultivés (`majChamps` : sillons, épouvantails, meules et
-  gerbes l'été, couleurs de la saison) remplace la végétation de ces cases ; ponts de planches ou de pierre là où un chemin
-  passe une rivière (`majPonts`, sauf gués et bacs). Les chemins suivent les points de passage de web_engine (`passage`),
-  ceux que suivent ses voyageurs.
+  d'après les relevés de leurs modèles ; les autres bâtiments ont leurs gens dans le modèle du moteur (pas de métier en double).
+  Le parcellaire des champs cultivés (`majChamps` : sillons, épouvantails, meules et
+  gerbes l'été, couleurs de la saison) remplace la végétation de ces cases ; rivières et bras de mer en courbes, celles que
+  suivent les barques (`majRivieres`) ; chemins de terre et routes royales par les points de passage de web_engine, ceux que
+  suivent ses voyageurs, arbres d'alignement le long des routes royales, ponts de planches sur pieux ou de pierre à arche là
+  où un chemin passe une rivière, sauf gués et bacs (`majRoutes`).
 
 ## Le moteur commun web_engine (18/11/2026)
 

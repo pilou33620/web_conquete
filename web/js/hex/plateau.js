@@ -10,10 +10,10 @@
 //   (vie, armées, interface, map.js) tombent pile sur le plateau. Le conteneur du moteur (#carte) est sous le canevas du jeu,
 //   qui garde les gestes. Le moteur ne tourne pas sa propre boucle : image(), appelée par la boucle de map.js, avance ses
 //   systèmes et dessine, à chaque image si les animations sont permises, sinon seulement quand quelque chose a changé.
-// - Bâtiments : ceux du catalogue du moteur (époques de 1700 à 1816), aux couleurs du camp, avec leur vie (artisans, fumées,
-//   ailes des moulins, fenêtres allumées la nuit) ; rivières, chemins et liserés des territoires en rubans posés sur les piliers.
-// - Vie, champs et ponts : ceux de web_engine portés sur la grille du moteur (src/anciens : vie.js, quartiers.js, faune.js, eau.js,
-//   plateau.js : parcellaire, ponts), qui reçoivent la carte de la fenêtre et l'état au format de web_engine.
+// - Bâtiments : ceux du catalogue du moteur (époques de 1700 à 1816), aux couleurs du camp (teinter), avec leur vie (artisans,
+//   fumées, ailes des moulins, fenêtres allumées la nuit) ; liserés des territoires en rubans posés sur les piliers.
+// - Vie, champs, rivières, chemins et ponts : ceux de web_engine portés sur la grille du moteur (src/anciens : vie.js, quartiers.js,
+//   faune.js, eau.js, plateau.js), qui reçoivent la carte de la fenêtre et l'état au format de web_engine.
 // - Armées et marine : les modules de web_engine portés sur la grille du moteur (src/anciens de web_engine_3D), comme avant.
 import { K, C, SQ3, clamp, hache } from './grille.js';
 import { Niveau, choisirPas, cadrer, couvre, fenetre, indexEn, routesDe } from './carte-moteur.js';
@@ -30,7 +30,8 @@ const CLE_Q = 'conquete.plateau.qualite';   // réglage de la qualité (menu ☰
 const NIVEAU_MOTEUR = { leger: 'basse', normal: 'moyenne', riche: 'haute' };
 const D = 400;   // recul de la caméra orthographique (unités du moteur)
 let X = null, e = null, cont = null;
-if (PAGE) try {
+// (seulement sur la page du jeu : la maquette js/dev/carte3d.html importe map.js sans carte)
+if (PAGE && document.getElementById('map')) try {
   const carte2d = document.getElementById('map');
   cont = document.getElementById('carte');
   if (!cont && carte2d) { cont = document.createElement('div'); cont.id = 'carte'; cont.setAttribute('aria-hidden', 'true'); carte2d.parentNode.insertBefore(cont, carte2d); }
@@ -80,33 +81,10 @@ const NIV_VILLE = { capitale: 4, fort: 2, ville: 3, village: 1 };
 const MER = new Set(['port', 'chantier_naval', 'cale_seche', 'phare']);
 const VIG = 128;      // côté des vignettes des bâtiments (px de l'image), pour le panneau de la place
 // les terrains de web_engine (carte-moteur.js : 0 mer, 1 haut-fond, 2 lac, 3 sable, 4 plaine, 5 colline, 6 montagne) en
-// hauteur du dessus des piliers du moteur (la mer à 0)
-const HAUT = [-0.9, -0.3, -0.25, 0.1, 0.14, 0.42, 0.98];
+// hauteur du dessus des piliers du moteur (la mer à 0 ; la pleine mer au plus profond : la même teinte que l'eau hors de la fenêtre)
+const HAUT = [-2.5, -0.3, -0.25, 0.1, 0.14, 0.42, 0.98];
 
-// Les bâtiments du catalogue sont aux couleurs d'un royaume de démonstration (ROY) : chaque camp a ses types, recolorés.
-// Une couleur de sommet multiple de celle de ROY (ombrée par le modèle) prend le même multiple de celle du camp.
-const ROY = '#2f5fa8';
-function teinte(type, couleur) {
-  if (!couleur || couleur === ROY || !X.CATALOG[type]) return type;
-  const id = `${type}~${couleur}`;
-  if (X.CATALOG[id]) return id;
-  const T = X.THREE, a = new T.Color(ROY), b = new T.Color(couleur), base = X.MODELS[type];
-  const recolorer = (col, n) => {
-    for (let i = 0; i < n * 3; i += 3) {
-      const k = col[i] / a.r;
-      if (k > 0.2 && k < 1.6 && Math.abs(col[i + 1] / a.g - k) < 0.04 * k && Math.abs(col[i + 2] / a.b - k) < 0.04 * k) { col[i] = b.r * k; col[i + 1] = b.g * k; col[i + 2] = b.b * k; }
-    }
-  };
-  X.CATALOG[id] = { ...X.CATALOG[type], hidden: true };
-  X.MODELS[id] = (rng, v) => {
-    const m = base(rng, v);
-    recolorer(m.body.col, m.body.col.length / 3);
-    for (const p of m.parts) { const c = p.geo.attributes.color; if (c) { recolorer(c.array, c.count); c.needsUpdate = true; } }
-    return m;
-  };
-  e.buildings.models[id] = new Array(X.CATALOG[id].variants || 1);
-  return id;
-}
+const ROY = '#2f5fa8';   // (la couleur des bâtiments du catalogue : les relevés des quartiers partagent ainsi leurs modèles)
 
 export class Plateau {
   // mp : la carte (map.js) ; cont : le conteneur du moteur (#carte)
@@ -123,9 +101,9 @@ export class Plateau {
     this.habitants = new X.THREE.Group(); X.S.scene.add(this.habitants);   // (les bâtiments en chantier)
     this.chantiers = new Map();                             // clé (avancement compris) → bâtiment en chantier posé (maillageEnChantier)
     this.vignettes = new Map();                             // clé, couleur, époque → image du bâtiment
-    // rivières et liserés des territoires : des rubans posés sur les piliers
+    // liserés des territoires : des rubans posés sur les piliers
     this.matRuban = new X.THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 });
-    this.rivieres = null; this.liseres = null;
+    this.liseres = null;
     this.marine = new Marine(this, X.Mar);                 // (SPEC-EMPIRE, P2 : flottes, blocus, comptoirs, balises)
     this.armees = new ArmeesPlateau(this, { S: X.S, M: X.M, P: X.P });   // les armées de près, en figurines (hex/armees.js)
     // (qualité : le niveau choisi (?qualite=, menu) ou deviné ; en automatique, le régulateur baisse les paliers de qualite.js
@@ -256,7 +234,7 @@ export class Plateau {
     this.proprios();
     this.batirLiseres();
     this.batirVilles();
-    this.batirRivieres();
+    X.P.majRivieres();
     this.marine.maj(this.st, true);   // (SPEC-EMPIRE, P2 : les indices de case ont changé)
     this.sale = true;
   }
@@ -333,7 +311,7 @@ export class Plateau {
       const cell = grid.cells[i], type = `${epoque}_${cle}${ruine ? '_ruine' : ''}`;
       if (!cell || !X.CATALOG[type]) return;
       if (cell.h < 0) cell.h = 0.14;   // (une place au bord de l'eau : jamais sous les flots)
-      if (B.add(cell, ruine ? type : teinte(type, couleur), { animate: false, variant: cle === 'hotel' ? 4 : undefined, rng: () => hache(i, 3, 11) }))
+      if (B.add(cell, ruine ? type : X.teinter(e, type, couleur), { animate: false, variant: cle === 'hotel' ? 4 : undefined, rng: () => hache(i, 3, 11) }))
         bats.push({ id: 5e5 + i, cle, case: i, reste: ruine ? 1 : 0, face: 0, proprio: -1, ...b });
     };
     for (const [id, p] of N.places) {
@@ -361,12 +339,12 @@ export class Plateau {
     }
     for (const [c, m] of this.chantiers) if (!chantiers.has(c)) X.T.jeter(m.groupe);
     this.chantiers = chantiers;
-    // de près : les champs (parcellaire de web_engine) et les ponts ; pas d'arbres sur les chemins (rubans, batirRivieres)
+    // de près : les champs (parcellaire de web_engine), les chemins et leurs ponts ; pas d'arbres sur les chemins
     const pres = !N.leger && this.q.decor, routes = new Set();
     if (pres) for (const [a, b] of this.chemins) { grid.cells[a].road = grid.cells[b].road = true; routes.add(a); routes.add(b); }
     const bati = [...B.items.keys(), ...grid.cells.filter(c => c.reserve).map(c => c.i)];
     this.champs = new Set(X.P.majChamps(pres ? { bati, routes: [...routes], saison: this.saison, neige: this.neige } : null));
-    X.P.majPonts(pres ? this.chemins : []);
+    X.P.majRoutes(pres ? this.chemins : []);   // (et leurs ponts, leurs arbres d'alignement)
     this.vegetation();
     this.majVie(pres && this.q.vie ? bats : [], epoque);
     this.sale = true;
@@ -384,7 +362,8 @@ export class Plateau {
     const etat = { batiments: bats, villes, routes: bats.length ? this.chemins.map(([a, b]) => [a, b]) : [], saison: this.saison, tour: 0, mois: 0,
       epoque: { cle: epoque }, royaumes: (this.codes || []).map((c, id) => ({ id, couleur: this.colors[c] || '#999999' })), joueur: {},
       cases: { foret: this.C.foret, proprio: this.habite || [] }, meteo: { genre: 'soleil' } };
-    X.V.majVie(etat);
+    // (les bâtiments hors quartiers ont déjà leurs gens dans le modèle du moteur : vie.js les garde comme bâtis, sans leur métier)
+    X.V.majVie({ ...etat, batiments: bats.map(b => X.M.QUARTIER.has(b.cle) ? b : { ...b, reste: 1 }) });
     // (les repères des maisons, tavernes, marchés… pour quartiers.js : la pose du moteur et les relevés du modèle, portes et fenêtres)
     X.W.batis.clear();
     for (const b of bats) {
@@ -404,33 +383,6 @@ export class Plateau {
     rng.int = (a, b) => a + Math.floor(rng() * (b - a + 1)); rng.pick = arr => arr[Math.floor(rng() * arr.length)];
     for (const c of grid.cells) if ((!grid.clair || c.biome === 'forest' || c.biome === 'rock') && !this.champs?.has(c.i)) V.populateCell(c, rng);
     V.rebuild();
-  }
-  // les rubans de la fenêtre, posés sur les piliers : rivières (d'un centre d'hexagone au suivant), bras de mer (plus larges) et,
-  // par-dessus, les chemins du jeu (le treillis de routes du moteur relierait toutes les cases de route voisines)
-  batirRivieres() {
-    if (this.rivieres) { e.scene.remove(this.rivieres); this.rivieres.geometry.dispose(); }
-    const T = X.THREE, mb = new X.MeshBuilder(), cs = e.grid.cells, UP = [0, 1, 0];
-    const EAU = new T.Color(0x4c95c8), TERRE = new T.Color(0xb39a72), ROYALE = new T.Color(0xcdb68a);
-    // une bande le long de points [x, y, z], un hexagone à chaque point (les coudes sont pleins)
-    const bande = (pts, w, col) => pts.forEach(([x, y, z], k) => {
-      for (let d = 0; d < 6; d++) {
-        const a0 = Math.PI / 3 * d, a1 = a0 + Math.PI / 3;
-        mb.tri([x, y, z], [x + Math.cos(a0) * w, y, z + Math.sin(a0) * w], [x + Math.cos(a1) * w, y, z + Math.sin(a1) * w], col, col, col, UP);
-      }
-      const b = pts[k + 1]; if (!b) return;
-      const dx = b[0] - x, dz = b[2] - z, L = Math.hypot(dx, dz) || 1, nx = -dz / L * w, nz = dx / L * w;
-      mb.quad([x + nx, y, z + nz], [b[0] + nx, b[1], b[2] + nz], [b[0] - nx, b[1], b[2] - nz], [x - nx, y, z - nz], col, col, col, col, UP);
-    });
-    const y = (i, dy) => Math.max(cs[i].h, 0) + dy, centres = ch => ch.map(i => [cs[i].x, y(i, 0.012), cs[i].z]);
-    for (const ch of this.C.rivieres) bande(centres(ch), 0.17, EAU);
-    for (const ch of this.C.bras) bande(centres(ch), 0.42, EAU);
-    // les chemins par les points de passage de web_engine (ceux que suivent ses voyageurs et ses charrettes), une marche au milieu
-    if (!this.N.leger && this.q.decor) for (const [a, b, niv] of this.chemins) {
-      const p = X.P.passage(a), q = X.P.passage(b), m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], w = niv >= 3 ? 0.1 : 0.07, col = niv >= 3 ? ROYALE : TERRE;
-      bande([[p[0], y(a, 0.018), p[1]], [m[0], y(a, 0.018), m[1]]], w, col); bande([[m[0], y(b, 0.018), m[1]], [q[0], y(b, 0.018), q[1]]], w, col);
-    }
-    this.rivieres = new T.Mesh(mb.build(), this.matRuban); this.rivieres.receiveShadow = true;
-    e.scene.add(this.rivieres);
   }
   // les liserés des territoires : une bande aux couleurs du camp le long des bords de ses hexagones qui touchent un autre camp
   batirLiseres() {
