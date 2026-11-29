@@ -5,7 +5,6 @@
 // par towns.js debout sur des panneaux, leurs noms sur des plaques d'ardoise, un ciel et une brume lointaine.
 // Caméra : glisser pour se déplacer, molette ou pincement pour zoomer (la vue se couche en zoomant), clic droit glissé
 // pour pivoter. Les clics du jeu (villes, armées) ne sont pas encore branchés.
-import * as THREE from '../graphismes/three/three.module.js';
 import { MapView } from './map.js';
 import { TownArt } from './towns.js';
 
@@ -16,14 +15,19 @@ const HZ = 1.1;          // exagération du relief (km par unité d'altitude de 
 function b64(s) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 const hash = (i, j, k = 0) => { let n = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1442695041)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 
+// three.js, celui du paquet du moteur (graphismes/moteur3d.js), chargé avant la première carte (Carte3D.charger) : le module
+// lui-même se charge sans page ni WebGL (tests/interface.test.mjs)
+let THREE = null;
+
 export class Carte3D {
+  static async charger() { ({ THREE } = await import('../graphismes/moteur3d.js')); }
   constructor(canvas, payload, season = 'printemps') {
     this.cv = canvas;
     const m = payload.map;
     this.m = m; this.W = m.W; this.H = m.H;
     // la peinture des terres de la carte 2D, sans la carte 2D (ses tuiles, ses gestes, son animation)
     const land = Object.create(MapView.prototype);
-    Object.assign(land, { W: m.W, H: m.H, terrain: b64(m.terrain), season });
+    Object.assign(land, { W: m.W, H: m.H, terrain: b64(m.terrain), season, epoque: { year: 1700 } });   // (epoque : le style de la mer, map.js styleEra)
     MapView.prototype.buildBases.call(land);
     this.land = land;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });

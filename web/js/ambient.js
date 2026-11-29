@@ -184,8 +184,8 @@ export class Ambient {
 
   // ------------------------------------------------------------------ sous les villes et les armées
   under(ctx, dt, time, st) {
-    // sur le plateau (SPEC-HEX), la vie est celle du moteur web_engine, dans son style (hex/plateau.js, majVie) : gens,
-    // bêtes, charrettes, bateaux, oiseaux, vagues. Les figures dessinées ici ne servent plus qu'à la carte classique.
+    // sur le plateau (SPEC-HEX), la vie est celle du moteur web_engine_3D, dans son style (hex/plateau.js) : artisans,
+    // passants et bêtes des bâtiments, fumées, oiseaux, vagues. Les figures dessinées ici ne servent plus qu'à la carte classique.
     if (this.map.hex) return;
     if (!this.pret) { this.pret = true; this.build(); preparer(this.map); }
     const z = this.map.cam.z, zoom = this.map.zooming();   // (pendant un zoom, les petites figures qui bougent attendent)

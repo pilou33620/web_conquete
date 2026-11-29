@@ -27,6 +27,7 @@
   import { Carte3D } from '../carte3d.js';
   const season = new URLSearchParams(location.search).get('saison') || 'printemps';
   const payload = await fetch('/api/map').then(r => r.json());
+  await Carte3D.charger();
   const c3 = new Carte3D(document.getElementById('c'), payload, season);
   c3.onStats = t => { document.getElementById('stats').textContent = t; };
   window.__c3 = c3;

@@ -726,13 +726,13 @@ web/                 interface : index.html, css/style.css, js/map.js (rendu can
                      de la carte), js/towns.js (dessin des villes), js/ui.js, js/strategie.js (fenêtre de bataille : choix de la
                      stratégie, poursuite, résultat), js/carte/combat.js (la petite bataille dessinée sur son hexagone),
                      js/tuto.js (tutoriel), js/main.js
-web/js/hex/          rendu en plateau d'hexagones 3D par le moteur commun web_engine (SPEC-HEX.md) : grille.js (grille et caméra
+web/js/hex/          rendu en plateau d'hexagones 3D par le moteur web_engine_3D (SPEC-HEX.md) : grille.js (grille et caméra
                      inclinée), carte-moteur.js (carte du jeu au format du moteur), plateau.js (adaptateur) ; le seul rendu (l'ancien, en secours sans WebGL)
 web/js/battle/       ce qui reste de l'ancienne vue de bataille et sert à la campagne : formes.js (outils communs : uniformes
                      d'époque, nombres, texte échappé, couleurs), unites.js (figurines peintes des cartes de régiment et des
                      armées de la carte), qualite.js (mémoire laissée à ces figurines selon l'appareil)
-web/graphismes/      bibliothèque graphique web_engine (rendu/ et three.js r186), copiée par outils/maj-graphismes.sh : ne pas la
-                     modifier ici mais dans web_engine (vérifié en CI) ; le jeu marche hors ligne
+web/graphismes/      moteur graphique web_engine_3D et three.js regroupés en un module (moteur3d.js), bâti par
+                     outils/maj-graphismes.sh : ne pas le modifier ici mais dans web_engine_3D (vérifié en CI) ; le jeu marche hors ligne
 saves/               parties sauvegardées (JSON)
 tests/               bancs d'essai (voir « Tests » ci-dessous)
 ```

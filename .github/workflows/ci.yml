@@ -23,8 +23,9 @@ jobs:
       - name: Moteur et serveur (Rust)
         run: cargo test --locked -p conquete
 
-      # les graphismes viennent de web_engine : web/graphismes/ ne se modifie pas dans le jeu (SPEC-HEX.md)
-      - name: Graphismes (web_engine)
+      # les graphismes viennent de web_engine_3D : web/graphismes/ ne se modifie pas dans le jeu (SPEC-HEX.md) ;
+      # le module est rebâti au commit noté (node, plus haut) et comparé
+      - name: Graphismes (web_engine_3D)
         run: bash outils/maj-graphismes.sh --verifier
 
       - name: Interface (node)
