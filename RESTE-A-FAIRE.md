@@ -36,38 +36,46 @@ voisin de la place) ; boutons du rail compact à 42 px (un peu sous les 44 px co
   (2 contre 64 diplomates en Europe sur l'essai rapide) et garde au plus 2 agents par type ; seuils des ultimatums et
   valeur des clauses diplomatiques ; équilibre des navires jamais mesuré sur une longue partie.
 
-## 3. Moteur : manques connus
+## 3. Moteur : manques connus — fait le 28/11/2026
 
-- **Diplomatie** : pas d'estimation de l'accueil d'une proposition avant l'envoi ; la vue ne donne ni les technologies
-  des autres camps, ni leurs alliances entre eux, ni le montant réel du tribut d'un protectorat, ni l'échéance
-  (`expires`) des propositions reçues ; l'IA n'échange pas d'elle-même régions ni technologies avec les autres IA.
-- **Politique** : `POL_IMPOT`, `POL_INJUSTICE` et l'effet du cadastre ne sont pas envoyés à la page (elle recopie les
-  constantes) ; titre « Révolution de Royaume de France » (`R::de` sur le nom long) ; `me.politique.revolution` vide
-  pendant la décision de guerre civile ; les camps rebelles n'ont ni flotte ni caractère.
-- **Agents** : l'entretien n'apparaît pas dans `me.upkeep` ; pas de défense active des universités par l'IA ;
-  l'assassinat d'un général écrit « tombé au combat » ; pas de scène propre pour inciter, voler une technologie, poste à
-  l'université, dénoncer, expulsion (web_engine).
-- **Marine et commerce** : `chemin_mer` abandonne au-delà de 400 000 cases (un trajet très long comme Antilles–Québec
-  peut échouer, donc pas de route commerciale) ; routes commerciales seulement dans un même théâtre ; comptoirs
-  seulement sur la carte Monde ; les corsaires ne pillent pas les comptoirs ; l'IA ne ramène pas ses flottes
-  d'expédition ; le revenu du commerce est un taux par jour recalculé chaque mois.
-- **Vitesse du tour des IA** : 2,4 s sur la carte Monde ici (plus sur Raspberry). Pistes qui changent un peu les
-  parties (accord du joueur nécessaire) : départage des chemins sur l'eau (≈ 0,16 s gagnées), puissance des camps
-  calculée en un passage ; le gros gain viendrait de structures typées au lieu des `Val` (gros chantier).
+Tout est fait (détail dans les sections « État » de `SPEC-POLITIQUE.md` et `SPEC-EMPIRE.md`) : estimation de l'accueil
+d'une proposition, technologies et alliances des autres camps, tribut réel, échéance des propositions, échanges de
+technologies et de places entre IA ; constantes de l'impôt envoyées à la page, « Révolution de France », révolution
+gardée pendant la guerre civile, flottes et caractère des rebelles ; entretien des agents dans `me.upkeep`, défense des
+universités par l'IA, assassinat d'un général ; plus de plafond à `chemin_mer` (Antilles–Québec), routes commerciales
+entre théâtres, comptoirs sur les théâtres coloniaux, corsaires qui pillent les comptoirs, retour des expéditions de
+l'IA, revenu de la mer recalculé chaque jour ; tour des IA sur la carte Monde 2,4 s → 2,15 s (départage, repères,
+forces des camps en un passage).
 
-## 4. Page et rendu (web_engine d'abord, règle du joueur)
+Reste :
+- **À surveiller avec l'outil d'équilibre** : les échanges de technologies entre IA peuvent accélérer leur diffusion ;
+  le prix des denrées suit maintenant l'offre du jour.
+- **Vitesse** : la cible de 1,5 s n'est pas atteinte (profil plat ; le gros gain viendrait des structures typées au lieu
+  des `Val`). Les repères des chemins sur l'eau coûtent 0,25 s et 19 Mo au premier chemin sur la carte Monde (à mesurer
+  sur Raspberry).
+- **Scènes d'agents propres** (inciter, voler une technologie, poste à l'université, dénoncer, expulsion) : web_engine.
 
-- **Carte** : noms des chenaux des Grands Lacs (Sainte-Marie, Sainte-Claire, Détroit) ; petits lacs étroits devenus de
-  la terre aux niveaux 4 et 8 cases (vérifier Finlande et Canada) ; quelques traits sur le ruban du Saint-Laurent de très
-  près ; lagune de Venise et rades bretonnes plus petites qu'une case de 5 km.
-- **Marine** : départs ennemis visibles seulement s'ils sont vus ; interception d'une armée en cabotage sans scène ;
-  bataille navale hors de la vue non montrée.
-- **Armées en figurines** : les arbres du décor peuvent traverser une troupe ; une colonne qui traverse une ville passe
-  sur les maisons.
-- **Bâtiments** : ils peuvent changer d'hexagone quand un chantier commence dans la ville ; plantations identiques à tous
-  les niveaux.
-- **Nuit** : les lumières 2D de `ciel.js` se superposent à celles du moteur 3D ; armées et étiquettes 2D ne suivent pas
-  l'éclairage.
+## 4. Page et rendu — fait côté jeu le 28/11/2026
+
+Fait (détail : `SPEC-EMPIRE.md`, « Page et rendu », et `SPEC-HEX.md`, « Lacs étroits, rades, chenaux ») : noms des
+chenaux des Grands Lacs, lacs étroits en rubans aux niveaux 4 et 8 cases, Saint-Laurent sans retours en arrière, rades
+bretonnes et lagune de Venise ; flotte ennemie perdue de vue qui gagne sa balise, scène d'interception, bataille navale
+hors de la vue rejouée quand on y va ; clairière sous une troupe arrêtée, colonne masquée dans une ville ; bâtiments à
+hexagone fixe ; plus de lumières 2D en double la nuit, calques 2D teintés selon l'heure.
+
+**Demandes à web_engine** (le dépôt n'était pas accessible depuis cette session ; détail dans `SPEC-EMPIRE.md`) :
+1. `rendu/plateau.js` `troncon()` / `ruban()` : borner la demi-largeur au rayon de courbure (derniers traits du
+   Saint-Laurent aux virages serrés).
+2. `rendu/modeles.js` `plantation()` : trois niveaux distincts (le jeu passe déjà `niveau`).
+3. `rendu/plateau.js` `eclaircir(points)` : arbres ajourés sous les troupes en marche.
+4. `rendu/plateau.js` `construire()` : lire `etat.degages` (dégager sans changer la teinte).
+5. `rendu/marine.js` `sceneInterception(...)` : une vraie scène de chaloupes interceptées.
+6. `rendu/plateau.js` `mares: [cases]` : les lacs plus petits qu'un hexagone.
+7. Figurines propres pour la Garde (bonnets à poil), Highlanders, uhlans, hussards ailés, cosaques, guerriers des Bois ;
+   une variante d'artillerie pour les fusées de Mysore (`SPEC-UNITES.md`).
+
+Défauts restants : l'étiquette de Détroit recouvre en partie « Rivière de Détroit » ; la lagune de Venise ne fait qu'un
+petit ruban à 20 km ; une bataille navale hors de la vue n'est rejouée que si la vue y va dans les deux minutes.
 
 ## 5. Mesures à faire sur le vrai matériel
 
@@ -79,8 +87,11 @@ voisin de la place) ; boutons du rail compact à 42 px (un peu sous les 44 px co
 - **Batailles terrestres dirigées par le joueur** (placement, formations, ordres ; une bataille au tour par tour sur
   hexagones suffirait) — retirées le 17/11/2026 par décision du joueur : à lui de trancher.
 - **Batailles navales dirigées par le joueur.**
-- **Variété des unités** (gardes, régiments nationaux, unités propres à chaque pays, cartes d'unité, chevrons).
-- **Objectifs de campagne** (régions à tenir avant une date, campagne courte ou longue, épisodes historiques).
+- ~~**Variété des unités**~~ : fait le 28/11/2026 (`SPEC-UNITES.md`) : Garde à pied et à cheval, 26 régiments nationaux,
+  chevrons (0 à 5, sang-froid), cartes d'unité avec fiche. Reste : l'IA ne bâtit pas exprès l'école militaire pour la Garde.
+- ~~**Objectifs de campagne**~~ : fait le 28/11/2026 (`SPEC-OBJECTIFS.md`) : campagnes courte, longue, sans fin ; villes et
+  places à tenir avant une date ; 61 épisodes historiques. Reste : objectifs visibles dès l'écran de départ, épisodes des
+  petits théâtres, réglage de la difficulté à l'usage.
 - **Finition de l'interface** (encyclopédie, infobulles, raccourcis, conseiller) et **son / musique** (à vérifier).
 
 ## Pour les prochaines sessions
