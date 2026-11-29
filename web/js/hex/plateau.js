@@ -564,6 +564,7 @@ export class Plateau {
     // les systèmes du moteur (météo, lumière, bâtiments et leur vie, particules, oiseaux…), puis les modules de web_engine
     e.time += dt; X.U.uTime.value = e.time;
     for (const s of e.systems) s.update?.(dt, e.time, dt);
+    e.ambient.birds.visible &&= e.rig.dist > 12;   // (les oiseaux du moteur, faits pour sa caméra en perspective, sont énormes de tout près ; restent ceux de faune.js)
     if (this.neige) X.U.uSnow.value = Math.max(X.U.uSnow.value, this.neige);   // (la neige au sol du jeu, même sans flocons)
     X.V.majClimat(); X.S.image(dt, e.time);
     e.scene.fog.near = 1e5; e.scene.fog.far = 2e5;   // (pas de brume de distance en vue de dessus : la brume de vallée reste)
@@ -584,7 +585,7 @@ export class Plateau {
     c.fov = 2 * Math.atan(hh / D) * 180 / Math.PI;   // (particules et flocons : leur taille à l'écran suit l'échelle de la vue)
     c.updateProjectionMatrix(); c.updateMatrixWorld();
     // le soleil, ses ombres, la pluie et les oiseaux suivent le point visé (CameraRig du moteur, qui ne bouge pas seul ici)
-    e.rig.target.set(cx, 0, cz); e.rig.dist = e.rig.goalDist = clamp(Math.max(hw, hh / K) * 1.05, 6, 120);
+    e.rig.yaw = 0; e.rig.target.set(cx, 0, cz); e.rig.dist = e.rig.goalDist = clamp(Math.max(hw, hh / K) * 1.05, 6, 120);
   }
   pret() { return !!this.fen; }
   dispose() { X.S.scene.remove(this.habitants); X.S.scene.remove(this.armees.groupe); }
