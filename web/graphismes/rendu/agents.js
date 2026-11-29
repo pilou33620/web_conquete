@@ -3,7 +3,7 @@
 // à la couleur du camp et à l'habit de l'époque, sur un socle à ses couleurs où le niveau se lit en étoiles. Au repos, ils regardent
 // alentour et ajustent leur chapeau (le prêtre bénit) ; en marche, ils vont au pas ; cachés, ce n'est plus qu'une silhouette
 // translucide sous un petit œil barré. Et les scènes courtes de mission (sceneMission) : duel, sabotage, assassinat, espionnage,
-// apaisement, diplomate reçu, agent pris, réussies ou manquées.
+// apaisement, diplomate reçu, agent pris, inciter, voler une technologie, poste à l'université, dénoncer, expulsion, réussies ou manquées.
 // (espions.js est l'espionnage de web_royaumes, mené par son état : il ne change pas.)
 import { THREE, scene, chaqueImage, qualite, posCase } from './scene.js';
 import { MAT, CONT, lot, put, fusion, toon, boite, cyl, cone, sphere } from './toon.js';
@@ -283,6 +283,33 @@ function fondu(M, g) {
 /** Une lame dans la main droite (le long du bras pendant) : épée, ou dague (longueur courte). */
 const lame = (g, long = 1.3) => maillage(cachee('lame|' + long, L => { put(L, boite(0.05, long, 0.05), ACIER, 0, -0.86 - long / 2, 0, 0, 0.02); put(L, boite(0.26, 0.05, 0.1), OR, 0, -0.86, 0, 0, 0.02); }), g.userData.parts.bras, g.userData.parts);
 const posa = (o, x, y, z) => { o.position.set(x, y, z); return o; };
+/** Une torche dans la main droite ; sa flamme, posée dans la scène, suit le bout (flammeTorche à chaque image) et reste droite. */
+function torche(M, g) {
+  maillage(cachee('torche', L => { put(L, boite(0.08, 0.8, 0.08), BOIS, 0, -1.1, 0, 0, 0.02); put(L, cyl(0.1, 0.08, 0.2, 6), 0x3a2a1a, 0, -1.5, 0, 0, 0.02); }), g.userData.parts.bras, g.userData.parts);
+  const f = feu(M.racine, 0, 0, 0, 0.75); M.feux.push(f);
+  return f;
+}
+const V = new THREE.Vector3();
+const flammeTorche = (M, g, f) => f.position.copy(M.racine.worldToLocal(g.userData.parts.bras.localToWorld(V.set(0, -1.6, 0))));
+/** La façade d'un bâtiment savant (collège, académie) : perron, colonnes, fronton, petite coupole ; la porte (pivot à son gond) et
+ *  les fenêtres éclairées (masquées) à part. Rend { porte, fenetres }. */
+function facade(M, x, z) {
+  posa(maillage(cachee('facade', L => {
+    const PIERRE = 0xd9cfb4, OMBRE = 0x2b2f3a;
+    put(L, boite(3.8, 0.2, 1.3), 0xb8ae96, 0, 0.1, 0.2, 0, 0.04); put(L, boite(3.4, 3.0, 0.7), PIERRE, 0, 1.6, 0, 0, 0.06);
+    for (const cx of [-1.3, -0.55, 0.55, 1.3]) put(L, cyl(0.13, 0.15, 2.7, 8), 0xeee6d2, cx, 1.55, 0.55, 0, 0.03);
+    put(L, boite(3.6, 0.3, 0.95), PIERRE, 0, 3.05, 0.15, 0, 0.04); put(L, cyl(1, 1, 0.6, 3).rotateX(-Math.PI / 2).scale(1.95, 0.6, 1), 0xeee6d2, 0, 3.5, 0.2, 0, 0.04);
+    put(L, cyl(0.5, 0.5, 0.5, 12), PIERRE, 0, 3.45, -0.2, 0, 0.04); put(L, new THREE.SphereGeometry(0.52, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0x6a8a8a, 0, 3.7, -0.2, 0, 0.04);  // la coupole de l'observatoire
+    put(L, boite(0.8, 1.6, 0.04), 0x1a1410, 0, 1.0, 0.36, 0, 0);  // le noir de l'entrée
+    for (const fx of [-0.92, 0.92]) for (const fy of [1.25, 2.3]) put(L, boite(0.42, 0.62, 0.04), OMBRE, fx, fy, 0.36, 0, 0.02);
+  }), M.racine), x, 0, z);
+  const porte = posa(new THREE.Group(), x - 0.38, 0.2, z + 0.4); M.racine.add(porte);
+  posa(maillage(cachee('porte', L => { put(L, boite(0.76, 1.55, 0.08), 0x6b3f22, 0.38, 0.78, 0, 0, 0.03); put(L, sphere(0.05, 0), OR, 0.66, 0.78, 0.06, 0, 0); }), porte), 0, 0, 0);
+  const fenetres = [];
+  for (const fy of [1.25, 2.3]) for (const fx of [-0.92, 0.92]) { const m = posa(new THREE.Mesh(GEO_VITRE, MATS_PART.eclat), x + fx, fy, z + 0.39); m.visible = false; M.racine.add(m); fenetres.push(m); }
+  return { porte, fenetres };
+}
+const GEO_VITRE = new THREE.PlaneGeometry(0.36, 0.56);
 
 // chaque scène : durée par défaut (ms) et jouer(M) qui pose le décor et les figurants (unités de web_power, centrés sur l'origine,
 // face à la caméra, à peu près une case) et rend maj(u, pu, t, dt) (u : part de la durée écoulée, pu : celle de l'image d'avant) ;
@@ -464,12 +491,172 @@ const SCENES = {
       }
     };
   } },
+  // le meneur (un espion) monte sur une caisse, torche au poing, et harangue la foule ; réussite : elle s'agite de plus en plus
+  // (sauts, poings levés), d'autres accourent, la fumée monte ; échec : elle se détourne et s'en va, un garde arrive, le meneur
+  // saute de sa caisse et s'enfuit, la torche éteinte
+  inciter: { duree: 6000, jouer(M) {
+    posa(maillage(cachee('caisse', L => { put(L, boite(0.95, 0.72, 0.8), 0x9a6a3a, 0, 0.36, 0, 0, 0.04); for (const y of [0.18, 0.54]) put(L, boite(0.97, 0.06, 0.82), 0x6b4a2b, 0, y, 0, 0, 0); put(L, boite(0.06, 0.74, 0.82), 0x6b4a2b, 0, 0.37, 0, 0, 0); }), M.racine), -1.5, 0, -0.3);
+    const E = fig(M, 'espion', M.a, -3.6, 0.6, Math.PI / 2), flamme = torche(M, E), n = M.leger ? 3 : 6;
+    const X = i => 0.4 + (i % 3) * 0.85 + (i > 2 ? 0.4 : 0), Z = i => (i > 2 ? -0.7 : 0.4);
+    const foule = Array.from({ length: n }, (_, i) => fig(M, 'gens', M.b, X(i), Z(i), -Math.PI / 2 + (i % 3 - 1) * 0.25, i));
+    const renfort = M.reussite ? [0, 1].map(i => fig(M, 'gens', M.b, 3.8, -0.2 + i * 0.7, -Math.PI / 2, n + i)) : [];
+    const G = M.reussite ? null : fig(M, 'garde', M.b, 3.8, 0.1, -Math.PI / 2), alerte = posa(signe('alerte'), 3.0, 3.5, 0.1);
+    alerte.visible = false; M.racine.add(alerte);
+    M.ici = [-1.5, 4.4, -0.3];
+    return (u, pu, t, dt) => {
+      const PE = E.userData.parts, monte = lisse(0.2, 0.26, u);
+      if (u < 0.2) aller(E, -3.6, 0.6, -1.5, -0.3, u, 0, 0.2);
+      else if (M.reussite || u < 0.58) { E.userData.marche = false; E.rotation.y = Math.PI / 2; E.position.y = 0.72 * monte; }
+      // la harangue : la torche brandie, qui balance
+      const har = lisse(0.24, 0.3, u) * (M.reussite ? 1 : 1 - lisse(0.55, 0.6, u));
+      if (u > 0.2) PE.bras.rotation.set(-(2.5 + Math.sin(t * 5) * 0.35) * har - 0.3 * (1 - har), 0, -0.25 * har);
+      flamme.visible = M.reussite ? u > 0.06 : u > 0.06 && u < 0.6; flammeTorche(M, E, flamme);
+      if (flamme.visible && Math.random() < dt * 3) particule(M, 'noire', flamme.position.x, flamme.position.y + 0.3, flamme.position.z, 0.35);
+      if (!M.reussite && franchit(pu, u, 0.6)) for (let i = 0; i < 3; i++) particule(M, 'blanche', flamme.position.x, flamme.position.y, flamme.position.z, 0.4);
+      if (M.reussite) {  // la foule s'échauffe, d'autres accourent, la fumée monte derrière
+        const ag = lisse(0.28, 0.6, u);
+        foule.concat(renfort).forEach((g, i) => {
+          g.position.y = Math.abs(Math.sin(t * 8 + i * 1.7)) * 0.32 * ag;
+          g.userData.parts.bras.rotation.set(-(2.8 + Math.sin(t * 9 + i) * 0.3) * Math.min(1, ag * 1.6), 0, 0);  // le poing levé vers lui
+        });
+        renfort.forEach((g, i) => aller(g, 3.8, -0.2 + i * 0.7, 2.9 - i * 0.3, -0.2 + i * 0.7, u, 0.36 + i * 0.06, 0.56 + i * 0.06));
+        if (u > 0.5 && Math.random() < dt * 7) particule(M, 'noire', 1.2 + Math.random() * 1.6, 1.6, -1.4, 1.3);
+      } else {  // elle hausse les épaules et s'en va ; le garde arrive, le meneur file
+        foule.forEach((g, i) => { if (i % 2 === 0 || u < 0.4) g.position.y = Math.abs(Math.sin(t * 4 + i)) * 0.06 * (1 - lisse(0.3, 0.4, u)); else aller(g, X(i), Z(i), X(i) + 3, Z(i) - 0.4, u, 0.4 + i * 0.03, 0.75); });
+        aller(G, 3.8, 0.1, 2.0, 0.1, u, 0.42, 0.6);
+        alerte.visible = u > 0.45 && u < 0.72; alerte.position.y = 3.5 + Math.abs(Math.sin(t * 6)) * 0.2;
+        if (u > 0.58) { E.position.y = 0.72 * (1 - lisse(0.58, 0.62, u)); aller(E, -1.5, -0.3, -3.8, 0.8, u, 0.62, 0.85); }
+        M.ici = [2.0, 3.8, 0.1];
+      }
+    };
+  } },
+  // un gentilhomme sort d'un bâtiment savant (colonnes, fronton, coupole), des plans roulés sous le bras, regarde alentour et
+  // s'éclipse ; échec : un garde surgit, l'alerte est donnée, il laisse tomber les plans et s'enfuit les mains vides
+  voler_tech: { duree: 5600, jouer(M) {
+    const { porte } = facade(M, 1.0, -1.9);
+    const A = fig(M, 'gentilhomme', M.a, 1.0, -1.4, 0);
+    const plans = maillage(cachee('plans', L => { for (const [y, z] of [[1.3, 0.1], [1.15, 0.22]]) put(L, cyl(0.11, 0.11, 1.05, 8).rotateX(Math.PI / 2), 0xf2e6c4, 0.58, y, z, 0.35, 0.02); put(L, boite(0.24, 0.05, 0.24), 0xb8322a, 0.58, 1.23, 0.16, 0.35, 0); }), A);
+    const G = M.reussite ? null : fig(M, 'garde', M.b, 3.8, 0.4, -Math.PI / 2), alerte = posa(signe('alerte'), 3.0, 3.5, 0.4);
+    alerte.visible = false; M.racine.add(alerte);
+    M.ici = [1.0, 3.8, 0];
+    let tombe = null, ombre = null;
+    return (u, pu, t) => {
+      const PA = A.userData.parts;
+      porte.rotation.y = -1.4 * (lisse(0.04, 0.12, u) - lisse(0.3, 0.38, u));
+      A.visible = u > 0.1;  // (la porte ouverte)
+      if (M.reussite && u > 0.72) { ombre ??= fondu(M, A); ombre.opacity = 1 - 0.7 * lisse(0.72, 0.92, u); }  // il s'éclipse
+      if (u < 0.28) aller(A, 1.0, -1.4, 0.1, 0.3, u, 0.1, 0.28);
+      else if (u < 0.44) { A.userData.marche = false; A.rotation.y = -0.8; PA.tete.rotation.y = Math.sin((u - 0.28) * 40) * 0.7; }  // il regarde alentour
+      if (M.reussite) { if (u > 0.44) aller(A, 0.1, 0.3, -3.6, 0.9, u, 0.44, 0.9); M.ici = [A.position.x, 3.8, A.position.z]; }
+      else {
+        aller(G, 3.8, 0.4, 2.2, 0.4, u, 0.36, 0.5);
+        alerte.visible = u > 0.38 && u < 0.72; alerte.position.y = 3.5 + Math.abs(Math.sin(t * 6)) * 0.2;
+        if (u > 0.46 && !tombe) { M.racine.attach(plans); tombe = plans.position.clone(); }
+        if (tombe) plans.position.y = tombe.y - 1.04 * lisse(0.46, 0.53, u);  // les plans à terre
+        if (u > 0.48) aller(A, 0.1, 0.3, -3.8, 0.8, u, 0.48, 0.74);
+        M.ici = [2.2, 3.8, 0.4];
+      }
+    };
+  } },
+  // un gentilhomme arrive devant un collège ; le recteur l'accueille sur le perron (révérences), une table de livres, et ils entrent :
+  // les fenêtres s'allument l'une après l'autre ; échec : la porte reste close, le recteur hoche la tête et lui tourne le dos
+  universite: { duree: 5600, jouer(M) {
+    const { porte, fenetres } = facade(M, 0.6, -1.9);
+    posa(maillage(cachee('livres', L => {
+      put(L, boite(1.0, 0.08, 0.6), 0x8a5a34, 0, 0.9, 0, 0, 0.03); for (const x of [-0.42, 0.42]) put(L, boite(0.08, 0.88, 0.5), 0x6b4a2b, x, 0.44, 0, 0, 0.02);
+      [0x7a1f24, 0x26508a, 0x2f6a3a, 0x8a6a1a].forEach((c, i) => put(L, boite(0.5 - i * 0.04, 0.12, 0.36), c, -0.15 + (i % 2) * 0.04, 1.0 + i * 0.12, 0, i * 0.2, 0.015));
+      put(L, boite(0.36, 0.04, 0.5).rotateZ(0.12), 0xf6f2e6, 0.28, 0.98, 0, 0, 0.015);
+    }), M.racine), 2.9, 0, -0.4);
+    const H = fig(M, 'pretre', M.b, 1.9, -0.7, -Math.PI / 2), A = fig(M, 'gentilhomme', M.a, -3.6, 0.3, Math.PI / 2);
+    let fh = null, fa = null;
+    fenetres[0].visible = true;  // une veille
+    M.ici = [0.9, 3.9, -0.6];
+    return (u, pu, t) => {
+      if (u < 0.32) aller(A, -3.6, 0.3, -0.35, -0.5, u, 0, 0.32);
+      else if (u < 0.36) A.userData.marche = false;
+      const k = lisse(0.34, 0.4, u) - lisse(0.46, 0.52, u);  // les révérences
+      A.rotation.x = 0.35 * k; H.rotation.x = 0.3 * k;
+      A.userData.parts.bras.rotation.set(-1.1 * k, 0, 0.5 * k);
+      if (M.reussite) {
+        H.userData.parts.bras.rotation.set(-1.2 * (lisse(0.5, 0.54, u) - lisse(0.6, 0.64, u)), 0, 0);  // « entrez donc »
+        porte.rotation.y = -1.4 * (lisse(0.5, 0.58, u) - lisse(0.86, 0.94, u));
+        if (u > 0.58) { aller(H, 1.9, -0.7, 0.75, -1.6, u, 0.58, 0.7); aller(A, -0.35, -0.5, 0.5, -1.6, u, 0.6, 0.78); }
+        if (u > 0.66) { fh ??= fondu(M, H); fa ??= fondu(M, A); fh.opacity = 1 - lisse(0.68, 0.74, u); fa.opacity = 1 - lisse(0.75, 0.82, u); H.visible = fh.opacity > 0; A.visible = fa.opacity > 0; }  // ils entrent
+        fenetres.forEach((f, i) => { f.visible = !i || u > 0.62 + i * 0.07; });
+      } else {
+        H.userData.parts.tete.rotation.y = u > 0.54 && u < 0.66 ? Math.sin(t * 9) * 0.4 : 0;  // non de la tête
+        H.rotation.y = -Math.PI / 2 + Math.PI * lisse(0.66, 0.72, u);
+        if (u > 0.7) aller(A, -0.35, -0.5, -3.6, 0.6, u, 0.72, 0.98);
+      }
+    };
+  } },
+  // le prêtre désigne du bras l'agent étranger au milieu des passants ; l'alerte, deux gardes accourent ; réussite : ils l'encadrent
+  // et l'emmènent ; échec : il se glisse parmi les passants et se fond dans l'ombre, les gardes cherchent autour d'eux
+  denoncer: { duree: 5600, jouer(M) {
+    const P = fig(M, 'pretre', M.a, -2.4, 0.4, Math.PI / 2), A = fig(M, TYPES_AGENT.includes(M.agent) ? M.agent : 'espion', M.b, 0.7, 0.1, 0);
+    const passants = (M.leger ? [[1.6, -0.7]] : [[1.7, -0.6], [-0.2, -0.8], [1.5, 0.9]]).map(([x, z], i) => fig(M, 'gens', '#8d8a7a', x, z, (i - 1) * 0.8, i + 2));
+    const G = [3.8, -3.8].map(x => fig(M, 'garde', M.a, x, -0.3, -Math.sign(x) * Math.PI / 2)), X = [1.5, -0.1], alerte = signe('alerte');
+    let ombre = null;
+    M.racine.add(alerte); M.ici = [0.7, 3.8, 0.1];
+    return (u, pu, t) => {
+      const PA = A.userData.parts, PP = P.userData.parts, d = lisse(0.08, 0.14, u) * (1 - lisse(0.62, 0.7, u));
+      PP.bras.rotation.set(-1.45 * d, -0.15 * d, 0);  // le bras tendu vers lui
+      passants.forEach((g, i) => { g.rotation.y = (i - 1) * 0.8 + (Math.atan2(A.position.x - g.position.x, A.position.z - g.position.z) - (i - 1) * 0.8) * lisse(0.15, 0.25, u); });
+      alerte.visible = u > 0.14 && u < 0.45; posa(alerte, A.position.x, 3.6 + Math.abs(Math.sin(t * 6)) * 0.2, A.position.z);
+      if (u < 0.45) G.forEach((g, i) => aller(g, i ? -3.8 : 3.8, -0.3, X[i], 0.1, u, 0.16, 0.42));
+      if (u < 0.3) PA.tete.rotation.y = Math.sin(t * 4) * 0.6 * (u > 0.12);
+      if (M.reussite) {  // encadré, puis emmené, tête basse
+        if (u < 0.45) A.rotation.y = Math.PI / 2 * lisse(0.3, 0.38, u);
+        else { PA.tete.rotation.x = 0.35; aller(A, 0.7, 0.1, 3.6, 0.1, u, 0.48, 0.95); G.forEach((g, i) => aller(g, X[i], 0.1, X[i] + 2.9, 0.1, u, 0.48, 0.95)); }
+        M.ici = [A.position.x, 3.8, A.position.z];
+      } else {  // il file derrière les passants et s'efface
+        aller(A, 0.7, 0.1, 0.9, -3.2, u, 0.3, 0.56);
+        if (u > 0.42) { ombre ??= fondu(M, A); ombre.opacity = 1 - 0.8 * lisse(0.42, 0.6, u); }
+        if (u > 0.45) G.forEach((g, i) => { g.rotation.y = (i ? 1 : -1) * Math.PI / 2 + Math.sin(t * 3 + i * 2) * 1.2; });
+        M.ici = [-2.4, 3.8, 0.4];
+      }
+    };
+  } },
+  // le diplomate, entre deux gardes, est raccompagné de la porte de la ville à sa voiture ; un garde lui montre le chemin, il y
+  // monte et la voiture s'en va (l'issue : manquée vue du diplomate expulsé, sauf reussite)
+  expulsion: { duree: 5600, jouer(M) {
+    posa(maillage(cachee('porte_ville', L => {
+      for (const x of [-1.0, 1.0]) { put(L, boite(0.8, 3.4, 0.9), 0xb8ae96, x, 1.7, 0, 0, 0.05); put(L, cone(0.7, 0.8, 4), 0xa8553a, x, 3.8, 0, Math.PI / 4, 0.04); }
+      put(L, boite(2.8, 0.7, 0.9), 0xc9bfa6, 0, 2.95, 0, 0, 0.05); put(L, boite(1.2, 2.6, 0.05), 0x1a1410, 0, 1.3, -0.1, 0, 0);
+    }), M.racine), 2.2, 0, -1.0);
+    let ombre = null;
+    const mat = posa(maillage(cachee('hampe_courte', L => put(L, boite(0.08, 1.4, 0.08), 0x4a3420, 0, 0.7, 0, 0, 0.02)), M.racine), 2.2, 3.3, -1.0);
+    drapeau(mat, M.b, 0, 1.15, 0, 0.8, 0.5);
+    const voiture = posa(new THREE.Group(), -1.4, 0, 0.2); M.racine.add(voiture);
+    maillage(cachee('voiture', L => {
+      put(L, boite(1.6, 0.95, 0.9), 0x2f4a3a, 0, 1.0, 0, 0, 0.05); put(L, boite(1.76, 0.1, 1.0), NOIR, 0, 1.52, 0, 0, 0.03); put(L, boite(0.5, 0.42, 0.92), 0xe8dcb0, 0.1, 1.12, 0, 0, 0);
+      put(L, boite(1.2, 0.06, 0.06), 0x6b4a2b, -1.3, 0.55, 0.25, 0, 0.02); put(L, boite(1.2, 0.06, 0.06), 0x6b4a2b, -1.3, 0.55, -0.25, 0, 0.02);  // les brancards
+      put(L, boite(1.1, 0.5, 0.42), 0x6a4a2a, -1.95, 1.0, 0, 0, 0.04); put(L, boite(0.3, 0.6, 0.3).rotateZ(0.5), 0x6a4a2a, -2.5, 1.35, 0, 0, 0.03); put(L, boite(0.45, 0.24, 0.26), 0x6a4a2a, -2.72, 1.6, 0, 0, 0.03);  // le cheval
+      for (const x of [-2.3, -1.6]) for (const z of [-0.14, 0.14]) put(L, boite(0.12, 0.78, 0.12), 0x5a3a1a, x, 0.39, z, 0, 0.02);
+    }), voiture);
+    const roues = [[-0.55, 0.3], [0.55, 0.36]].flatMap(([x, r]) => [-0.5, 0.5].map(z => posa(maillage(cachee('roue' + r, L => put(L, cyl(r, r, 0.08, 10).rotateX(Math.PI / 2), 0x4a3420, 0, 0, 0, 0, 0.03)), voiture), x, r, z)));
+    const D = fig(M, 'diplomate', M.a, 2.2, -0.6, 0), G = [-0.65, 0.65].map(dz => fig(M, 'garde', M.b, 2.2 + dz, -0.6 + dz * 0.3, 0));
+    M.ici = [-0.5, 3.8, 0.2];
+    return (u, pu, t, dt) => {
+      if (u < 0.4) { aller(D, 2.2, -0.6, -0.3, 0.9, u, 0, 0.4); G.forEach((g, i) => aller(g, 2.2 + (i ? 0.65 : -0.65), -0.6 + (i ? 0.2 : -0.2), i ? 0.6 : -0.1, i ? 1.3 : 0.35, u, 0, 0.38)); }
+      else if (u < 0.5) { D.userData.marche = false; D.rotation.y = -Math.PI / 2; D.rotation.x = 0.35 * (lisse(0.4, 0.44, u) - lisse(0.46, 0.5, u)); }  // un salut sec
+      if (u > 0.5) aller(D, -0.3, 0.9, -1.3, 0.8, u, 0.5, 0.6);
+      if (u > 0.57) { ombre ??= fondu(M, D); ombre.opacity = 1 - lisse(0.58, 0.64, u); D.visible = ombre.opacity > 0; }  // il monte en voiture
+      G.forEach(g => { if (u > 0.4) { g.userData.marche = false; g.rotation.y = -Math.PI / 2 + 0.3; } });
+      const v = lisse(0.64, 1, u);  // la voiture part
+      voiture.position.x = -1.4 - 3.6 * v * v;
+      voiture.position.y = Math.abs(Math.sin(t * 9)) * 0.04 * (v > 0 && v < 1);
+      roues.forEach(r => { r.rotation.z += dt * 14 * (v > 0 && v < 1); });
+      if (v > 0 && v < 1 && Math.random() < dt * 6) particule(M, 'blanche', voiture.position.x + 0.9, 0.2, 0.2, 0.45);
+    };
+  } },
 };
 export const TYPES_MISSION = Object.keys(SCENES);
 
 /** Joue une scène courte de mission au point donné et rend sa durée (ms ; 0 pour un type inconnu). Le décor et les figurants y
  *  sont posés puis retirés tout seuls à la fin (géométries en cache, le reste libéré). type : 'duel', 'sabotage', 'assassinat',
- *  'espionnage', 'apaisement', 'diplomate' (diplomate reçu) ou 'pris' (agent pris) ; position : { x, y, z } ou [x, y, z] (sinon
+ *  'espionnage', 'apaisement', 'diplomate' (diplomate reçu), 'pris' (agent pris), 'inciter', 'voler_tech', 'universite', 'denoncer'
+ *  (l'agent dénoncé : de type agent, au camp adverse) ou 'expulsion' (diplomate expulsé) ; position : { x, y, z } ou [x, y, z] (sinon
  *  case : une case du plateau) ; couleurs : [camp de l'agent, camp adverse] ; reussite : la mission de l'agent réussit (pour « pris » :
  *  il s'échappe ; sinon les gardes l'emmènent) ; duree : en ms ; epoque : les habits ; echelle : celle des figurines (0,1 comme les
  *  agents ; un jeu qui grossit ses troupes passe la même) ; cap : rotation de la scène autour de y (0 : les acteurs de profil pour la

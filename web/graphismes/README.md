@@ -165,11 +165,23 @@ chaqueImage(() => plateau.eclaircir(troupes.map(t => ({ x: t.position.x, z: t.po
   cloche sonne, le prêtre bénit, la foule agitée se calme et s'incline), `'diplomate'` (diplomate reçu : ses couleurs hissées au mât,
   révérence), `'pris'` (agent pris : deux gardes l'encadrent et l'emmènent). `couleurs` : `[camp de l'agent, camp adverse]` ; `reussite` :
   la mission de l'agent réussit (sinon : l'agent tombe, la mèche fait long feu, la cible pare, la feuille s'envole au loin, la foule
-  s'échauffe, le drapeau redescend ; pour `'pris'`, réussite : il s'échappe) ; une marque ✓ ou ✗ paraît aux trois quarts. `duree` : en ms
+  s'échauffe, le drapeau redescend ; pour `'pris'`, réussite : il s'échappe) ; une marque ✓ ou ✗ paraît aux trois quarts. Et : `'inciter'`
+  (un espion sur une caisse, torche au poing, harangue la foule : elle s'agite, poings levés, d'autres accourent, la fumée monte ; échec :
+  elle s'en va, un garde arrive, il s'enfuit), `'voler_tech'` (un gentilhomme sort d'un bâtiment savant, des plans roulés sous le bras, et
+  s'éclipse ; échec : un garde surgit, il lâche les plans), `'universite'` (poste à l'université : le recteur accueille le gentilhomme
+  devant le collège, révérences, table de livres, ils entrent et les fenêtres s'allument ; échec : porte close, le recteur tourne le dos),
+  `'denoncer'` (le prêtre de l'agent désigne l'agent étranger, de type `agent` et à la couleur du camp adverse, parmi les passants ; deux
+  gardes l'emmènent ; échec : il se fond dans l'ombre), `'expulsion'` (le diplomate, entre deux gardes, raccompagné de la porte de la ville
+  à sa voiture, qui s'en va ; l'issue suit `reussite`, d'ordinaire manquée). `duree` : en ms
   (par défaut 4 800 à 6 000) ; `echelle` : celle des figurines (0,1 ; un jeu qui grossit ses troupes passe la même) ; `cap` : rotation de la
-  scène (0 : les acteurs de profil pour la caméra du plateau) ; `agent` : le type de l'agent pris ; `parent` : la scène par défaut.
-  `finirMissions()` arrête et retire les scènes en cours ; `TYPES_MISSION` : les sept types. En qualité légère, moins de pieux, de gens et
-  de particules. Maquette : `maquettes/web_engine/agents.html`.
+  scène (0 : les acteurs de profil pour la caméra du plateau) ; `agent` : le type de l'agent pris (ou dénoncé) ; `parent` : la scène par
+  défaut. `finirMissions()` arrête et retire les scènes en cours ; `TYPES_MISSION` : les douze types. En qualité légère, moins de pieux, de
+  gens et de particules. Maquette : `maquettes/web_engine/agents.html`.
+- **L'interception (`marine.js`) :** `sceneInterception({ case, proprio, navires, armee: { proprio, effectif, perdus }, epoque, duree })` :
+  une flotte (`proprio`, `navires` : `{ type: n }`) surprend une armée en cabotage sur la case d'eau `case` : ses chaloupes longent la côte
+  en file, les navires se rangent par le travers et lâchent trois bordées, une part des chaloupes coule (`perdus / effectif`, une au moins
+  s'il y a des pertes), les autres rebroussent chemin vers la côte la plus proche ; une étiquette donne ce qui reste et les pertes. Rend la
+  durée (9 s par défaut) ; `sceneInterception(null)` l'efface. Maquette : `maquettes/web_engine/marine-empire.html` (« Interception »).
 
 ```js
 const a = maillageAgent({ type: 'espion', couleur: '#3b6fd1', epoque: 'lumieres', niveau: 3 });

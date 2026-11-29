@@ -48,6 +48,9 @@
 //    navale pilotée phase par phase ; phase 'approche' | 'bordees' | 'abordage' | 'fin' ; vent : indice du camp qui a le vent
 //    (flèche de vent sur l'eau) ; coules, pris : nombre de navires coulés, pris, par camp (dans l'ordre des camps, cumulés :
 //    on peut les augmenter à chaque phase). Rappeler avec les mêmes camps fait avancer la scène ; sceneNavale(null) l'efface.
+//  - sceneInterception({ case, proprio, navires: { type: n }, armee: { proprio, effectif, perdus }, epoque?, duree? }) : une flotte
+//    surprend une armée en cabotage ; ses chaloupes sous les bordées, quelques-unes coulent (perdus / effectif), les autres
+//    rebroussent chemin vers la côte. Rend la durée (ms) ; sceneInterception(null) l'efface.
 import { THREE, scene, camera, cam, posCase, chaqueImage, hache, voisins, geo, SQ3 } from './scene.js';
 import { MAT, CONT, lot, put, fusion, boite, cyl, sphere } from './toon.js';
 import { fantassin, tete, PALIERS, palierDe } from './modeles.js';
@@ -977,6 +980,84 @@ function imageNavale(now, dt, t) {
   }
   N.cordes.geometry.setDrawRange(0, kv); N.cordes.geometry.attributes.position.needsUpdate = true;
   if (N.fleche) animerFleche(N.fleche, t);
+}
+
+// ------------------------------------------------------------------ interception : une armée en cabotage (ses chaloupes) surprise par une flotte
+let interception = null; // la scène en cours : { fin() }
+/** Une flotte surprend une armée qui fait du cabotage : les chaloupes longent la côte en file, les navires viennent se ranger par le
+ *  travers et lâchent trois bordées ; quelques chaloupes coulent (la part armee.perdus / armee.effectif, une au moins s'il y a des
+ *  pertes), les autres rebroussent chemin vers la côte la plus proche. case : la case de la scène (eau) ; proprio, navires ({ type: n }) :
+ *  la flotte ; armee : { proprio, effectif, perdus } ; duree : 9 s par défaut. Rend la durée (ms), 0 si rien ; sceneInterception(null)
+ *  l'efface. */
+export function sceneInterception(o) {
+  interception?.fin();
+  if (!o || !E || !(o.case >= 0)) return 0;
+  const ep = o.epoque || E.epoque?.cle || 'ancien', P = posCase(o.case), a = o.armee || {}, roy = couleurDe(o.proprio), royA = couleurDe(a.proprio);
+  const effectif = Math.max(1, a.effectif || 1), perdus = Math.max(0, Math.min(effectif, a.perdus || 0));
+  // vers la côte : les cases de terre voisines (sinon à deux cases), sinon vers la caméra
+  let ux = 0, uz = 0;
+  for (const anneau of [voisins(o.case), [...new Set(voisins(o.case).flatMap(voisins))]]) {
+    for (const v of anneau) if (!eau(v)) { const q = posCase(v); ux += q.x - P.x; uz += q.z - P.z; }
+    if (ux || uz) break;
+  }
+  if (!ux && !uz) uz = 1;
+  [ux, uz] = unite([ux, uz]);
+  const wx = -uz, wz = ux, capW = capX(wx, wz), capU = capX(ux, uz);
+  // les chaloupes en file le long de la côte ; les condamnées, prises au milieu de la file
+  const nb = Math.max(3, Math.min(6, Math.round(effectif / 800) + 2)), nc = perdus ? Math.max(1, Math.min(nb - 1, Math.round(nb * perdus / effectif))) : 0;
+  const ch = Array.from({ length: nb }, (_, i) => Object.assign(chaloupe(royA, palierRoy(a.proprio)), { s: (i - (nb - 1) / 2) * 0.3, d: 0.22 + (i % 2) * 0.08 }));
+  ch.map((c, i) => [c, Math.abs(i - (nb - 1) / 2)]).sort((x, y) => x[1] - y[1]).slice(0, nc).forEach(([c], j) => { c.coule = j; });
+  const nav = composition({ navires: o.navires }, ep).map((ty, i, l) => Object.assign(creerNavire(ty, ep, roy, {}), { s: (i - (l.length - 1) / 2) * 0.7, d: -0.55 - 0.35 * i }));  // en échelon : de face, ils ne se cachent pas
+  const D = Math.max(6, (o.duree || 9000) / 1000), K = D / 9, t0 = performance.now(), salves = [2.6, 4.2, 5.8].map(x => x * K), fait = new Set();
+  const lieu = (s, d) => ({ x: P.x + wx * s + ux * d, z: P.z + wz * s + uz * d });
+  const sc = {
+    fin() {
+      for (const c of ch) groupe.remove(c.g);
+      for (const n of nav) { estomper(n, 1); ote(n); }
+      balayer('mi'); balayer('mi');
+      if (interception === sc) interception = null;
+    },
+  };
+  interception = sc;
+  scenes.push({
+    maj(now, dt, t) {
+      if (interception !== sc) return false;
+      const ut = (now - t0) / 1000, u = ut / K;
+      if (ut > D) { sc.fin(); return false; }
+      // les navires : du large à leur poste, par le travers des chaloupes ; ils s'effacent à la fin
+      const k = lisse(0, 3, u);
+      nav.forEach(n => {
+        const p = lieu(n.s - 0.9 * (1 - k), n.d - 0.8 * (1 - k));
+        poser(n, p.x, p.z, capW, t, dt, { vitesse: k < 1 ? 0.3 : 0 });
+        estomper(n, 1 - lisse(D - 1.2, D, ut));
+      });
+      const vives = ch.filter(c => c.g.parent && !c.touchee);
+      for (const s of salves) if (ut > s && !fait.has(s)) { fait.add(s); nav.forEach((n, i) => bordee(n, vives.length ? vives : ch, i * 0.2, now, 1)); }
+      // les chaloupes : elles rament en file ; touchées, elles coulent ; les autres virent et regagnent la côte
+      ch.forEach((c, i) => {
+        if (!c.g.parent) return;
+        const tc = c.coule != null ? 3.3 + c.coule * 0.75 : -1, q = lieu(c.s + Math.min(u, 3.4) * 0.07, c.d);
+        let x = q.x, z = q.z, cap = capW, dy = 0, roul = 0, bouge = u < 3.4;
+        if (tc >= 0 && u > tc) { // touchée : gerbe, elle s'incline et s'enfonce, ses passagers à l'eau
+          const f = lisse(tc, tc + 1.3, u);
+          if (!c.touchee) { c.touchee = true; gerbe(x, z, 0.8); for (let j = 0; j < 4; j++) ecume(x + (Math.random() - 0.5) * 0.1, z + (Math.random() - 0.5) * 0.1, 0.3, 1.6); }
+          if (f >= 1) { groupe.remove(c.g); return; }
+          c.pass.visible = f < 0.4; dy = -0.06 * f; roul = 0.9 * f; bouge = false;
+        } else if (tc < 0 && u > 3.6) { // demi-tour, puis droit vers la rive
+          const v = lisse(3.6, 4.6, u), r = lisse(4.2, 8.4, u);
+          cap = capW + Math.atan2(Math.sin(capU - capW), Math.cos(capU - capW)) * v;
+          x += ux * 0.45 * r; z += uz * 0.45 * r; bouge = r > 0 && r < 1;
+        }
+        c.g.position.set(x, MER + 0.004 + Math.sin(t * 2 + c.ph) * 0.004 + dy, z);
+        c.g.rotation.set(Math.sin(t * 3 + c.ph) * 0.06 + roul, cap, Math.sin(t * 2.4 + i) * 0.05);
+        if (bouge && Math.random() < dt * 4) ecume(x - Math.cos(cap) * 0.12, z + Math.sin(cap) * 0.12, 0.22, 1.2);
+      });
+      // l'armée : ce qui lui reste et ses pertes, une fois la première chaloupe touchée
+      if (u > 3.4 && perdus) { const q = lieu(0, 0.45); etiquette('mi', `<div class="arm" style="--c:${royA}">🛡 ${Math.round(effectif - perdus)} · ✝ ${Math.round(perdus)}</div>`, q.x, 0.4, q.z, { loin: 90 }); }
+      return true;
+    },
+  });
+  return D * 1000;
 }
 
 // ------------------------------------------------------------------ chaque image
