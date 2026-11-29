@@ -383,6 +383,7 @@ export class UI {
     const toastKinds = ['tech', 'eco', 'meteo', 'fin', 'info', 'diplo', 'revolte', 'siege', 'armee', 'espion', 'rail'];
     // (P8 : pendant la mission d'un de nos agents, son résultat s'annonce après la scène, agents.js : pas de bandeau en double)
     if (ev.kind === 'espion' && this.agents.enCours) return;
+    if (ev.kind === 'espion') this.agents.temoin(ev);   // (un de nos diplomates expulsé : sa scène, si la place est à l'écran)
     if (ev.important && toastKinds.includes(ev.kind)) this.toast(ev.text, ev.kind === 'diplo' && /guerre/.test(ev.text) ? 'bad' : '');
   }
 

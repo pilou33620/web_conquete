@@ -551,7 +551,8 @@ chantier dès le premier mois), `tours.json` (vue et `rules_payload`), `serveur.
   toujours libres (pas encore de `comptoirs` dans l'état).
 - Une flotte qui sort de la fenêtre pendant son mouvement saute (pas d'animation hors fenêtre) ; une bataille navale hors
   de la fenêtre ne tonne pas.
-- L'interception d'une armée en cabotage n'a pas de scène (le résultat seulement, comme une bataille).
+- L'interception d'une armée en cabotage n'a pas de scène (le résultat seulement, comme une bataille). (Elle en a une
+  depuis le 29/11/2026 : « Page et rendu ».)
 
 ### Module 7 (R3, commerce-moteur) — 23/11/2026
 
@@ -1141,7 +1142,11 @@ rien refaire, `tests/references/*` identiques à l'octet.
   cabotage interceptée (`battle_end` `interception`) et une bataille navale réglée sans le joueur hors de la fenêtre ont une
   courte scène navale (`sceneNavale` : approche, bordées, fin ; flottes de la place cachées pendant la scène), tout de suite
   si la place est dans la fenêtre, sinon quand la vue y vient (en touchant l'avis du fil, par exemple) dans les deux minutes
-  (`rejeux`, `sceneRejouee`) ; l'armée interceptée y est une flûte (ses chaloupes), rien n'est coulé. Une scène de
+  (`rejeux`, `sceneRejouee`). Une interception a sa propre scène depuis le 29/11/2026 (`sceneInterception` de web_engine,
+  après la 2.34, d'un tenant, 9 s) : les chaloupes de l'armée longent la côte sous les bordées de la flotte (ses navires de
+  l'état d'avant), une part coule (`ld` de l'événement sur l'effectif de l'armée de ce camp la plus proche dans l'état
+  d'avant, sinon `ld / 0,35`), les autres rebroussent chemin vers la côte ; avec une bibliothèque 2.34 (sans
+  `sceneInterception`), la scène navale où l'armée est une flûte (ses chaloupes), rien n'est coulé. Une scène de
   `flottes.js` (bataille suivie) interrompt un rejeu. Un bandeau donne le résultat des batailles navales non suivies.
 - **Armées en figurines** (`hex/armees.js`, `plateau.js etatDuMoteur`) : une troupe arrêtée (marche du tour finie) sur un
   hexagone boisé y fait une clairière (ni arbres ni bois dans l'état donné au moteur : l'hexagone prend la teinte d'un pré),
@@ -1183,6 +1188,7 @@ jouée), armée posée dans un bois (clairière), colonne sur l'hexagone de Pari
 - `rendu/marine.js` : une scène d'interception (`sceneInterception({ case, proprio, navires, armee: { proprio, effectif,
   perdus } })` : les chaloupes de l'armée sous les bordées, quelques-unes qui coulent, le reste qui rebrousse chemin, d'après
   `sceneChaloupes`, interne) ; le jeu l'appellerait dans `Marine.jouerRejeu` à la place de `sceneNavale` pour une interception.
+  **Fait le 29/11/2026** (web_engine, branche `we-scenes` ; `Marine.jouerRejeu` l'appelle, voir plus haut).
 - `rendu/plateau.js` : une mare (`mares: [cases]`) pour les lacs ramassés plus petits qu'un hexagone (encore effacés).
 
 **Pas fait / écarts** :

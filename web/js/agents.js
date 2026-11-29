@@ -19,24 +19,30 @@ export const ICONE_AGENT = {
   diplomate: ICON.diplo,
 };
 const XP = [0, 2, 5, 9, 14];   // expérience des niveaux 1 à 5 (rules.rs AGENT_XP, que rules_payload ne donne pas)
-// la scène de web_engine (TYPES_MISSION) de chaque mission ; sans scène propre, la plus proche : inciter (fumée et troubles)
-// → sabotage ; voler une technologie → espionnage ; poste à l'université → diplomate reçu (l'accueil, drapeau hissé)
+// la scène de web_engine (TYPES_MISSION) de chaque mission (une scène que la bibliothèque installée n'a pas encore : la plus
+// proche, hex/agents.js SECOURS)
 export const SCENE_MISSION = {
-  espionner: 'espionnage', saboter_remparts: 'sabotage', saboter_batiment: 'sabotage', saboter_armee: 'sabotage', inciter: 'sabotage',
-  assassiner: 'assassinat', duel: 'duel', voler_tech: 'espionnage', universite: 'diplomate', apaiser: 'apaisement', denoncer: 'pris',
+  espionner: 'espionnage', saboter_remparts: 'sabotage', saboter_batiment: 'sabotage', saboter_armee: 'sabotage', inciter: 'inciter',
+  assassiner: 'assassinat', duel: 'duel', voler_tech: 'voler_tech', universite: 'universite', apaiser: 'apaisement', denoncer: 'denoncer',
   ambassade: 'diplomate',
 };
 
 /** L'issue d'une mission d'après la réponse du moteur ({ok, msg} : le message dit ce qui s'est passé) : la scène à jouer et
- *  si elle est réussie. nom : celui de notre agent (au duel, le vainqueur est nommé le premier). Rend null sans scène. */
+ *  si elle est réussie. nom : celui de notre agent (au duel, le vainqueur est nommé le premier). eux : l'agent de la scène est
+ *  l'agent visé (dénoncer : notre prêtre le désigne, les gardes l'emmènent). Rend null sans scène. */
 export function issueMission(mission, msg = '', nom = '') {
   const type = SCENE_MISSION[mission];
   if (!type) return null;
-  if (/^Échec/.test(msg)) return /a été pris/.test(msg) ? { type: 'pris', reussite: false } : { type, reussite: false };
+  if (/^Échec/.test(msg)) return /a été pris/.test(msg) ? { type: 'pris', reussite: false } : { type, reussite: false, ...(mission === 'denoncer' && { eux: true }) };
   if (mission === 'duel') return { type, reussite: msg.startsWith(`Duel : ${nom} `) };
-  // la dénonciation réussie : l'agent étranger est pris (les gardes l'emmènent : « pris » manqué, vu de lui)
-  if (mission === 'denoncer') return { type, reussite: false, eux: true };
+  if (mission === 'denoncer') return { type, reussite: true, eux: true };
   return { type, reussite: true };
+}
+
+/** Un événement du journal qui dit qu'un de nos diplomates est expulsé (ambassade fermée par la guerre, agents::mois du
+ *  moteur) : le nom du diplomate, sinon null. */
+export function expulse(ev) {
+  return ev?.kind === 'espion' && /^Ambassade fermée à .+ : (.+) est expulsé\.$/.exec(ev.text || '')?.[1] || null;
 }
 
 /** Peut-on former cet agent dans cette place ? (comme agents::peut_recruter du moteur, d'après la vue) : {ok, why}. */
@@ -315,9 +321,9 @@ export class Agents {
     if (!r.ok) { this.enCours = false; this.ui.toast(r.msg || 'Ordre refusé.', 'bad'); return; }
     const is = issueMission(mission, r.msg, a.nom), C = this.ui.map.colors;
     const nous = C[a.proprio] || '#3b6fd1', eux = C[autre] || '#8d8a7a';
-    const ms = is ? this.jouer({ id, type: is.type, x: lieu[0], y: lieu[1], reussite: is.reussite, couleurs: is.eux ? [eux, nous] : [nous, eux],
+    const ms = is ? this.jouer({ id, type: is.type, x: lieu[0], y: lieu[1], reussite: is.reussite, couleurs: [nous, eux],
       agent: is.eux ? this.get(cible)?.type || 'espion' : a.type }) : 0;
-    const bon = poste || !/^Échec/.test(r.msg) && (!is || is.eux || is.reussite);
+    const bon = poste || !/^Échec/.test(r.msg) && (!is || is.reussite);
     setTimeout(() => { this.enCours = false; this.ui.toast(r.msg, bon ? 'good' : 'bad'); }, ms ? ms * 0.8 : 300);
   }
   // la scène de la mission sur le plateau (hex/agents.js) ; la carte s'en approche d'abord si les figurines n'y sont pas (de loin,
@@ -332,5 +338,16 @@ export class Agents {
     const att = 700;   // (le plateau rebâtit sa fenêtre autour de la nouvelle vue avant d'y poser la scène)
     setTimeout(() => { const p = P.pos(o.id); P.scene(p ? { ...o, x: p[0], y: p[1] } : o); }, att);   // (l'agent posé de près, s'il est encore là)
     return att + 4000;
+  }
+  // un événement du journal (ui.onEvent) : un de nos diplomates expulsé, sa scène (raccompagné à sa voiture par les gardes de la
+  // place) si le joueur en est témoin, la place de près à l'écran ; la vue ne bouge pas pour lui. Rend la durée (ms), 0 sinon.
+  temoin(ev) {
+    const nom = expulse(ev), P = this.plateau, m = this.ui.map;
+    if (!nom || !P?.pres || !m.ambient?.on || ev.x == null) return 0;
+    const a = (this.st?.agents || []).find(x => x.nom === nom && x.proprio === this.st.me?.code), [x, y] = a ? this.ou(a) : [ev.x, ev.y];
+    const [sx, sy] = m.toScreen(x, y);
+    if (sx < 0 || sy < 0 || sx > m.vw || sy > m.vh) return 0;
+    const C = m.colors, hote = this.st.nodes?.[a?.at_node]?.o;
+    return P.scene({ id: a?.id, type: 'expulsion', x, y, reussite: false, couleurs: [C[this.st.me.code] || '#3b6fd1', C[hote] || '#8d8a7a'], agent: 'diplomate' });
   }
 }

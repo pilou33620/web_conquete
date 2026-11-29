@@ -8,12 +8,24 @@ import assert from 'node:assert/strict';
 import { installer } from './dom.mjs';
 
 installer();
-const { issueMission, recrue, SCENE_MISSION } = await import('../web/js/agents.js');
+const { issueMission, recrue, SCENE_MISSION, expulse } = await import('../web/js/agents.js');
+const { SECOURS } = await import('../web/js/hex/agents.js');
 
-test('chaque mission du moteur a sa scène de web_engine', () => {
-  const scenes = new Set(['duel', 'sabotage', 'assassinat', 'espionnage', 'apaisement', 'diplomate', 'pris']);   // (TYPES_MISSION)
-  for (const m of ['espionner', 'saboter_remparts', 'saboter_batiment', 'saboter_armee', 'assassiner', 'inciter', 'duel', 'universite', 'voler_tech', 'apaiser', 'denoncer', 'ambassade'])
+test('chaque mission du moteur a sa scène de web_engine (et une de secours pour une bibliothèque 2.34)', () => {
+  const v234 = new Set(['duel', 'sabotage', 'assassinat', 'espionnage', 'apaisement', 'diplomate', 'pris']);   // (TYPES_MISSION de la 2.34)
+  const scenes = new Set([...v234, 'inciter', 'voler_tech', 'universite', 'denoncer', 'expulsion']);
+  for (const m of ['espionner', 'saboter_remparts', 'saboter_batiment', 'saboter_armee', 'assassiner', 'inciter', 'duel', 'universite', 'voler_tech', 'apaiser', 'denoncer', 'ambassade']) {
     assert.ok(scenes.has(SCENE_MISSION[m]), m);
+    assert.ok(v234.has(SECOURS[SCENE_MISSION[m]] || SCENE_MISSION[m]), `${m} (secours)`);
+  }
+  assert.ok(v234.has(SECOURS.expulsion));
+  assert.deepEqual([SCENE_MISSION.inciter, SCENE_MISSION.voler_tech, SCENE_MISSION.universite, SCENE_MISSION.denoncer], ['inciter', 'voler_tech', 'universite', 'denoncer']);
+});
+
+test('un de nos diplomates expulsé : le journal du moteur (agents::mois)', () => {
+  assert.equal(expulse({ kind: 'espion', text: 'Ambassade fermée à Londres : Jean Bel est expulsé.' }), 'Jean Bel');
+  assert.equal(expulse({ kind: 'espion', text: 'Jean Bel quitte son poste à Londres.' }), null);
+  assert.equal(expulse({ kind: 'diplo', text: 'Ambassade fermée à Londres : Jean Bel est expulsé.' }), null);
 });
 
 test('l’issue d’une mission d’après le message du moteur', () => {
@@ -24,8 +36,13 @@ test('l’issue d’une mission d’après le message du moteur', () => {
   // au duel, le vainqueur est nommé le premier
   assert.equal(issueMission('duel', 'Duel : Paul Roux tue Jean Bel en duel.', 'Paul Roux').reussite, true);
   assert.equal(issueMission('duel', 'Duel : Jean Bel blesse Paul Roux ; il gardera la chambre deux tours.', 'Paul Roux').reussite, false);
-  // dénoncer : l'agent étranger est emmené par les gardes
-  assert.deepEqual(issueMission('denoncer', 'Jean Garat est arrêté.'), { type: 'pris', reussite: false, eux: true });
+  // dénoncer : notre prêtre désigne l'agent étranger (l'agent de la scène), les gardes l'emmènent ; manqué, il s'échappe ;
+  // notre prêtre pris : « pris »
+  assert.deepEqual(issueMission('denoncer', 'Jean Garat est arrêté.'), { type: 'denoncer', reussite: true, eux: true });
+  assert.deepEqual(issueMission('denoncer', 'Échec : Paul Roux s\'est échappé, démasqué.'), { type: 'denoncer', reussite: false, eux: true });
+  assert.deepEqual(issueMission('denoncer', 'Échec : Paul Roux a été pris.'), { type: 'pris', reussite: false });
+  assert.deepEqual(issueMission('inciter', 'Agitation à Dax : des meneurs soulèvent la population.'), { type: 'inciter', reussite: true });
+  assert.deepEqual(issueMission('voler_tech', 'Échec : Paul Roux a été tué à Dax.'), { type: 'voler_tech', reussite: false });
   assert.equal(issueMission('inconnue', 'x'), null);
 });
 

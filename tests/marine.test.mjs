@@ -191,6 +191,12 @@ test('marine : départ d’une flotte perdue de vue, interception et bataille ho
   assert.deepEqual(sceneRejouee(fin, vue, avant, 0).o, { x: 10, y: 20, camps: vue.sides.map(s => ({ o: s.o, navires: s.navires })), vent: 0, coules: [0, 1], pris: [0, 0] });
   const inter = sceneRejouee({ ...fin, interception: true, coules: undefined }, null, avant, 0).o;
   assert.deepEqual([inter.camps[1], inter.coules], [{ o: 'FR', navires: { flute: 1 } }, [0, 0]]);
+  // l'interception pour sceneInterception : la flotte, l'armée (son effectif d'avant, sinon d'après ses pertes), ses pertes (ld)
+  const avantA = { ...avant, armies: [{ o: 'FR', x: 11, y: 20, men: 4000 }, { o: 'FR', x: 40, y: 20, men: 9000 }] };
+  assert.deepEqual(sceneRejouee({ ...fin, interception: true, ld: 1200 }, null, avantA, 0).inter,
+    { flotte: { o: 'GB', navires: { vaisseau: 2 } }, armee: { o: 'FR', effectif: 4000, perdus: 1200 } });
+  assert.equal(sceneRejouee({ ...fin, interception: true, ld: 700 }, null, avant, 0).inter.armee.effectif, 2000);
+  assert.equal(sceneRejouee(fin, null, avant, 0).inter, undefined);
   // la marine du plateau, sur un plateau factice (fenêtre du banc)
   const appels = { mois: [], scenes: [], etats: [] }, M = { jouerMoisMarine: r => appels.mois.push(r), majMarine: e => appels.etats.push(e), sceneNavale: o => appels.scenes.push(o) };
   const pl = { N: Object.assign(N, { places: new Map() }), C: {}, mp: { m: md, rules, colors: {} }, local, sale: false };
@@ -212,4 +218,11 @@ test('marine : départ d’une flotte perdue de vue, interception et bataille ho
   assert.equal(appels.scenes[0].camps[1].navires.flute, 1);
   mar.scene(null);   // (une scène de flottes.js interrompt le rejeu)
   assert.equal(mar.rejeu, null);
+  // avec sceneInterception (web_engine récent) : les chaloupes de l'armée sous les bordées, à la place de la scène navale
+  M.sceneInterception = o => { appels.inter = o; return 9000; };
+  const n = appels.scenes.length;
+  mar.maj({ ...base, flottes: [], events: [{ ...fin, bid: 'b3', interception: true, x: 18, y: 25, ld: 300 }] });
+  assert.deepEqual([appels.inter?.armee, appels.scenes.length], [{ proprio: appels.inter?.armee.proprio, effectif: 857, perdus: 300 }, n]);
+  mar.scene(null);
+  assert.deepEqual([mar.rejeu, appels.inter], [null, null]);
 });
