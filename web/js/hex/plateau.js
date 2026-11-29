@@ -270,10 +270,8 @@ export class Plateau {
     const batiments = [...this.N.ville, ...this.emp.map(e => e[1])].map(k => ({ case: this.local(k) })).filter(b => b.case >= 0);
     // (pour la vie du moteur, une case de terre du jeu est habitée même sans camp : bêtes dans les prés, fleurs)
     this.habite = proprio.map((o, i) => o >= 0 ? o : this.N.jeu[C.gl(i)] && !this.N.estEau(C.gl(i)) ? 99 : -1);
-    // (les clairières sous les troupes arrêtées, hex/armees.js : ni arbres ni bois, même dans le décor clairsemé de la qualité
-    // automatique, qui garde un arbre par hexagone de forêt ; l'hexagone prend la teinte d'un pré)
-    const cl = this.armees?.clairs, sans = t => cl?.size ? t.map((v, i) => cl.has(C.gl(i)) ? 0 : v) : t;
-    return { cases: { arbres: sans(C.arbres), foret: sans(C.foret), proprio }, batiments, routes: this.routes, forts: [], royaumes,
+    // (sous les troupes, les arbres s'ajourent sans toucher à l'état : hex/armees.js, eclaircir de web_engine)
+    return { cases: { arbres: C.arbres, foret: C.foret, proprio }, batiments, routes: this.routes, forts: [], royaumes,
       saison: this.saison, meteo: { neige_sol: this.neige } };
   }
   // les places de ce niveau (combat.js et guerre.js y posent sièges et batailles), en unités du plateau (10 par hexagone)
@@ -536,14 +534,14 @@ export class Plateau {
     S.cam.d = S.cam.cible = clamp(Math.max(hw, hh / K), 6, 120);
     S.scene.fog.near = 1e5; S.scene.fog.far = 2e5;
   }
-  // le plateau a-t-il de l'eau sous le nom d'un lac de map.js (o : { x, y } en cases, gardé par niveau) : un hexagone d'eau, ou un
-  // ruban de lac ou de bras de mer, sous le point ou à côté
+  // le plateau a-t-il de l'eau sous le nom d'un lac de map.js (o : { x, y } en cases, gardé par niveau) : un hexagone d'eau, un
+  // ruban de lac ou de bras de mer, ou une mare, sous le point ou à côté
   eauEn(o) {
     const N = this.N;
     if (!N) return true;
     if (o._n !== N) {
       const g = N.g, h = indexEn(g, o.x, o.y);
-      N.rubans ??= new Set([...N.bras.flat(), ...N.lacs.flatMap(l => l.cases)]);
+      N.rubans ??= new Set([...N.bras.flat(), ...N.lacs.flatMap(l => l.cases), ...N.mares.map(m => m.h)]);
       o._n = N; o._eau = h >= 0 && [h, ...g.voisins(g.liste[h]).map(v => v.i)].some(k => N.estEau(k) || N.rubans.has(k));
     }
     return o._eau;

@@ -1186,13 +1186,37 @@ jouée), armée posée dans un bois (clairière), colonne sur l'hexagone de Pari
 - `rendu/plateau.js` : une mare (`mares: [cases]`) pour les lacs ramassés plus petits qu'un hexagone (encore effacés).
 
 **Pas fait / écarts** :
-- Les lacs ramassés qui tiennent dans un seul hexagone restent effacés (leur nom aussi, désormais) ; la lagune de Venise
-  tombe presque toute sur des hexagones de mer à 20 km : seul son bout nord fait un ruban.
+- Les lacs ramassés qui tiennent dans un seul hexagone restent effacés (leur nom aussi, désormais) : fait le 29/11/2026
+  (mares, ci-dessous) ; la lagune de Venise tombe presque toute sur des hexagones de mer à 20 km : seul son bout nord fait un
+  ruban.
 - Le nom « Rivière de Détroit » se pose à côté de l'étiquette de la place de Détroit, qui le recouvre en partie.
 - Une bataille navale hors de la fenêtre n'est rejouée que si la vue y va dans les deux minutes ; les navires de la scène
   sont ceux de sa dernière vue (ou des flottes proches de l'état d'avant), pas forcément ceux qui ont combattu jusqu'au bout.
-- Mesures de fluidité non refaites (rendu logiciel seulement) : une clairière ou une place dont le niveau change refait le
-  décor du moteur (`majEtat`), comme un chantier qui commence.
+- Mesures de fluidité non refaites (rendu logiciel seulement) : une place dont le niveau change refait le décor du moteur
+  (`majEtat`), comme un chantier qui commence.
+
+#### Suite : demandes faites dans web_engine (29/11/2026)
+
+Faites dans web_engine (branche `we-plateau`, à installer avec la version fusionnée) et utilisées ici :
+- **Saint-Laurent de très près** : la demi-largeur des bras est bornée au rayon de courbure local (`bornerLargeur`), pour
+  l'eau, le fond de sable et le liseré ; les deux points d'une descente d'un hexagone à l'autre ont la même perpendiculaire, et
+  le bras est posé au-dessus d'une forêt voisine où il déborde. Plus de traits clairs ni de coins verts dans le ruban (vu à
+  Montréal, au lac Saint-Pierre et vers Québec). Rien à changer dans le jeu.
+- **Arbres ajourés sous les troupes** (`hex/armees.js`) : `ArmeesPlateau.maj` passe à `eclaircir` la place de chaque troupe
+  montrée (en marche ou arrêtée, pas celle masquée dans une ville), rayon 0,85 un peu vers la caméra : les arbres s'y ajourent
+  en trame, sans rien rebâtir. Les clairières (arbres ôtés de l'état donné au moteur, hexagone à la teinte d'un pré, décor
+  refait à l'arrêt) sont retirées (`plateau.js etatDuMoteur`). Les buissons et les ombres des arbres restent.
+- **`etat.degages`** : le moteur dégage le décor de ces cases sans changer leur teinte et sans reconstruction en plus (seul le
+  décor est refait quand elles changent). Pas utilisé ici : sous un bivouac, la troupe est posée d'abord sur un hexagone sans
+  arbres, et `eclaircir` ajoure ceux qui restent à chaque image sans refaire le décor ; un dégagement par l'état referait le
+  décor de la fenêtre à chaque arrêt (ce que faisaient les clairières).
+- **Mares** (`carte-moteur.js`, `lacsEtroits`) : les lacs dont aucun hexagone n'est d'eau et qui n'ont pas de ruban (moins de
+  COURT_MIN hexagones de long, ou dans un seul hexagone) sont des mares du moteur (`mares` de la carte de la fenêtre :
+  `{ case, taille, dx, dz }`), aux niveaux de 4 et 8 cases ; `Plateau.eauEn` les compte, si bien que leur nom est écrit
+  (Finlande : lacs Pyhä, Kyrösjärvi… ; Canada : autour du lac Nipigon). Essai : `tests/hex.test.mjs`.
+
+**Pas fait** : les ombres des arbres ajourés restent pleines sur la troupe ; les noms des lacs du Canada sont désormais
+nombreux à 8 cases (tous ceux qui ont une eau dessinée).
 
 #### Suite : départage, repères, forces en un passage (28/11/2026)
 

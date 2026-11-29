@@ -70,7 +70,9 @@ bâtiments d'époque (Ancien Régime, Lumières, Empire, Révolution industriell
   caméra ; en marche (ordre en cours, ou la marche du tour rejouée : `disp`, `d.anim`), en colonne courte tournée vers où elle
   va, qui glisse sur son trajet en marchant au pas. Un groupe par armée, refait seulement quand sa composition, son allure, son
   camp ou son époque changent ; masqué de loin. Restent en 2D au-dessus : l'anneau de sélection, le nom et le tracé des ordres ;
-  de loin, le jeton et la formation. En train, en bateau, en bataille ou au siège : comme avant.
+  de loin, le jeton et la formation. En train, en bateau, en bataille ou au siège : comme avant. Les arbres sur la place d'une
+  troupe, en marche ou à l'arrêt, s'ajourent en trame (`eclaircir` de web_engine, appelé à chaque image ; 29/11/2026, à la
+  place des clairières qui retiraient les arbres de l'état et changeaient la teinte de l'hexagone).
 - **Lacs étroits, rades, chenaux** (28/11/2026, `carte-moteur.js`) : jusqu'aux hexagones de 8 cases, un lac dont aucun
   hexagone n'est d'eau (Finlande, Canada : Päijänne, Nipissing, Simcoe…) est un ruban d'eau fermé aux deux bouts (bras du
   moteur `{ cases, largeur }`, `lacsEtroits` : son plus long tracé, puis ses bras), à sa largeur moyenne ; les rades et
@@ -80,10 +82,13 @@ bâtiments d'époque (Ancien Régime, Lumières, Empire, Révolution industriell
   le bord de deux hexagones les alternait, et le ruban du Saint-Laurent repassait sur lui-même) ; une rivière qui longe un
   bras n'y repasse plus dessous. Le nom d'un lac que le plateau n'a pas (plus petit qu'un hexagone) n'est plus écrit sur la
   terre (`Plateau.eauEn`), ni « Lac » sans nom ; les chenaux des Grands Lacs ont leur nom le long de leur axe (rivières
-  Sainte-Marie, Sainte-Claire et de Détroit : `NOM_POCHE` de `outils/theatres/amerique/carte.mjs`).
+  Sainte-Marie, Sainte-Claire et de Détroit : `NOM_POCHE` de `outils/theatres/amerique/carte.mjs`). Un lac ramassé dont aucun
+  hexagone n'est d'eau, trop court pour un ruban ou qui tient dans un hexagone, est une mare (29/11/2026, `mares` de la carte
+  du moteur : `{ case, taille, dx, dz }`, le rayon d'un disque de même surface et le décalage de son centre ; ni champs ni
+  massif sur l'hexagone), et son nom est écrit.
 - **Perdu pour l'instant** (à ajouter dans web_engine si on le veut) : le paysage des siècles sur le plateau (pinèdes,
   marais drainés, vigne roussie), les enceintes dessinées autour des villes, la teinte des territoires (restent les
-  liserés), les étangs ramassés plus petits qu'un hexagone, la mer qui fonce vers le large.
+  liserés), la mer qui fonce vers le large.
 
 ## Le rendu doux (14/11/2026)
 

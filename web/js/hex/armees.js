@@ -4,14 +4,16 @@
 // sur son trajet pendant la marche du tour (map.js, disp : d.anim) en marchant au pas. De loin, le jeton 2D de map.js reste.
 // Ce fichier ne dessine rien : il pose et oriente les groupes du moteur. Un groupe par armée, gardé tant que sa composition, son
 // allure, son camp et son époque ne changent pas (rien n'est rebâti à chaque image).
-// - Arbres : une troupe arrêtée sur un hexagone boisé y fait une clairière (plateau.js etatDuMoteur : ni arbres ni bois sur cet
-//   hexagone, qui prend la teinte d'un pré), une fois la marche du tour finie ; les clairières restent tant que le niveau de détail ne
-//   change pas (chacune refait le décor du moteur, majEtat). Au bivouac, un hexagone sans arbres d'abord.
+// - Arbres : ceux qui tombent sur la place d'une troupe, en marche ou à l'arrêt, s'ajourent (eclaircir de web_engine, à chaque
+//   image : rien n'est rebâti, la teinte de l'hexagone ne change pas). Au bivouac, un hexagone sans arbres d'abord.
 // - Villes : une colonne en marche qui passe sur l'hexagone d'une place y entre (masquée) au lieu de marcher sur les maisons.
 import { indexEn } from './carte-moteur.js';
 
 export const TROUPES_PX = 64;   // largeur d'un hexagone à l'écran (px) à partir de laquelle les armées sont des figurines
 const ECH = 0.18;               // échelle des figurines (les bâtiments : 0,1) : lisibles dès TROUPES_PX, la troupe au repos tient dans son hexagone
+// l'emprise où les arbres s'ajourent (unités du moteur, rayon d'un hexagone = 1) : la troupe (environ 7 unités du modèle de large, soit
+// 0,65) et la cime des arbres ; un peu vers la caméra (+z), d'où les arbres de devant la cachent
+const CLAIR_R = 0.85, CLAIR_DZ = 0.15;
 const ANS = [1703, 1765, 1793, 1825, 1832];   // les paliers d'uniforme de web_engine (PALIERS : silex, Gribeauval, levée en masse…)
 export const palierDeAn = an => ANS.filter(a => an >= a).length;
 // ce que compte l'armée, dans le vocabulaire de maillageTroupe (les grenadiers avec la ligne, les tirailleurs en infanterie légère)
@@ -25,7 +27,6 @@ export class ArmeesPlateau {
     this.vues = new Map();   // id de l'armée → { grp, cle, x, y } (x, y : où elle est posée, en unités du jeu)
     this.pres = false;       // les armées sont-elles des figurines (lu par map.js après image())
     this.rayonPx = 0;        // demi-largeur d'une troupe à l'écran (anneau de sélection, étiquette)
-    this.clairs = new Set(); this.nClairs = null;   // hexagones (grille entière) sans arbres sous les troupes, et leur niveau
   }
   // chaque image, avant le rendu : rend vrai si quelque chose a bougé
   maj(cam) {
@@ -33,12 +34,11 @@ export class ArmeesPlateau {
     const pres = !!(st && f && N && !N.leger && !mp.papierVu?.() && N.pas * cam.z >= TROUPES_PX);
     let bouge = pres !== this.pres;
     this.pres = pres; this.groupe.visible = pres;
-    if (!pres) return bouge;
+    if (!pres) { if (bouge) this.E.P.eclaircir([]); return bouge; }
     const E = this.E, M = E.M, an = st.year || 1700, palier = palierDeAn(an), leger = E.S.qualite.niveau === 'leger' || !pl.q.habitants;
     this.rayonPx = 3.6 * ECH * cam.z * f.u;   // (la troupe : environ 7 unités du modèle de large)
-    const vus = new Set(), ici = new Set();   // ici : les hexagones boisés où une troupe s'arrête
-    let enMarche = false;
-    if (this.nClairs !== N) { this.nClairs = N; this.clairs = new Set(); this.villes = new Set([...N.places.values()].flatMap(p => p.hex)); }
+    const vus = new Set(), clairs = [];   // clairs : la place de chaque troupe montrée, où les arbres s'ajourent
+    if (this.nVilles !== N) { this.nVilles = N; this.villes = new Set([...N.places.values()].flatMap(p => p.hex)); }
     for (const d of mp.disp.values()) {
       const a = d.a;
       if (!a || !this.montre(a)) continue;
@@ -56,21 +56,16 @@ export class ArmeesPlateau {
       v.grp.userData.avance = !!d.anim;
       // (de la route à son hexagone près de la place, ou d'un hexagone à l'autre : elle y glisse en un quart de seconde environ)
       let [x, y] = this.place(d);
-      const pose = !d.anim && Math.hypot(d.x - (d.tx ?? d.x), d.y - (d.ty ?? d.y)) < 0.05 && v.x != null && Math.hypot(x - v.x, y - v.y) < 0.05;   // (arrêtée : ni en marche, ni en train de glisser)
       if (!d.anim && v.x != null && Math.hypot(x - v.x, y - v.y) > 1e-3) { x = v.x + (x - v.x) * 0.25; y = v.y + (y - v.y) * 0.25; }
       const X = x / f.u - f.ox, Z = y / f.u - f.oz, ry = a.n != null && !marche ? 0.35 : Math.PI / 2 - d.head;   // (rangée près de sa place : face à la caméra, le bivouac derrière)
       const Y = Math.max(E.P.hauteurEn(X, Z), 0);
       const g = v.grp, h = indexEn(N.g, x, y), dedans = !!d.anim && this.villes.has(h);
       if (g.position.x !== X || g.position.z !== Z || g.rotation.y !== ry || g.position.y !== Y) { g.position.set(X, Y, Z); g.rotation.y = ry; bouge = true; }
       if (g.visible === dedans) { g.visible = !dedans; bouge = true; }
-      if (!pose) enMarche = true; else if (h >= 0 && (N.arbres[h] || N.foret[h]) && !this.clairs.has(h)) ici.add(h);
+      if (!dedans) clairs.push({ x: X, z: Z + CLAIR_DZ, r: CLAIR_R });
       v.x = x; v.y = y;
     }
-    // (une fois la marche finie : le décor n'est refait qu'à l'arrêt, pas à chaque pas)
-    if (ici.size && !enMarche) {
-      for (const h of ici) this.clairs.add(h);
-      pl.etatMoteur(); bouge = true;
-    }
+    E.P.eclaircir(clairs);
     for (const [id, v] of this.vues) if (!vus.has(id)) { this.E.M.jeterTroupe(v.grp); this.vues.delete(id); bouge = true; }
     return bouge;
   }

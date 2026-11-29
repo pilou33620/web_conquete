@@ -144,9 +144,12 @@ export class Niveau {
       ruban(ch.slice(a, k + 1).reverse());
     }
     // les lacs étroits (Finlande, Canada) dont aucun hexagone n'est d'eau : la majorité les effacerait ; jusqu'aux hexagones
-    // de PAS_COURTS cases, un ruban d'eau fermé aux deux bouts, à leur largeur (bras du moteur, { cases, largeur })
-    this.lacs = pas <= PAS_COURTS ? lacsEtroits(g, mp, hexDe, ter, pas) : [];
+    // de PAS_COURTS cases, un ruban d'eau fermé aux deux bouts, à leur largeur (bras du moteur, { cases, largeur }) ; les lacs
+    // ramassés, plus petits qu'un hexagone, une mare (mares du moteur : { h, taille, dx, dz })
+    this.mares = [];
+    this.lacs = pas <= PAS_COURTS ? lacsEtroits(g, mp, hexDe, ter, pas, this.mares) : [];
     for (const l of this.lacs) for (const h of l.cases) { this.riviere[h] = 1; fertile[h] = 0; if (ter[h] === 6) ter[h] = 5; }
+    for (const { h } of this.mares) { fertile[h] = 0; if (ter[h] === 6) ter[h] = 5; }   // (ni champs ni massif sur la mare)
   }
   estEau(h) { return this.terrain[h] < 3; }
 }
@@ -218,9 +221,11 @@ function brasDEau(g, mp, hexDe, ter, pas) {
 // d'hexagones voisins le long du lac, d'un bout à l'autre (son plus long tracé de case en case), puis ses bras d'au moins
 // autant de cases, chacun depuis l'hexagone du lac où il se branche. largeur : le facteur de la largeur du ruban de bras du
 // moteur (0,1 de demi-largeur au fond d'un bras fermé), d'après la largeur moyenne du lac. Un lac de moins de COURT_MIN
-// hexagones de long, une mare, n'a pas de chaîne.
+// hexagones de long, ou qui tient dans un hexagone, n'a pas de chaîne : c'est une mare, ajoutée à `mares` ({ h : l'hexagone de
+// la case du lac la plus proche de son centre, taille : le rayon d'un disque de même surface, dx, dz : le décalage de son
+// centre, en unités du moteur (rayon d'un hexagone = 1) }).
 const LAC_DEMI = 0.1, LAC_MAX = 4;
-export function lacsEtroits(g, { W, H, terrain }, hexDe, ter, pas) {
+export function lacsEtroits(g, { W, H, terrain }, hexDe, ter, pas, mares = []) {
   const N = W * H, comp = new Map(), out = [], lmin = Math.ceil(COURT_MIN * pas);   // (des Map : peu de cases de lac, une carte de millions de cases)
   const v4 = (c, f) => { const i = c % W; if (i > 0) f(c - 1); if (i < W - 1) f(c + 1); if (c >= W) f(c - W); if (c < N - W) f(c + W); };
   const lac = c => terrain[c] === T.EAU && hexDe[c] >= 0;
@@ -237,12 +242,19 @@ export function lacsEtroits(g, { W, H, terrain }, hexDe, ter, pas) {
     if (comp.has(c0) || !lac(c0)) continue;
     const cases = [c0]; comp.set(c0, c0);
     for (let q = 0; q < cases.length; q++) v4(cases[q], v => { if (!comp.has(v) && lac(v)) { comp.set(v, c0); cases.push(v); } });
-    if (cases.length < lmin || cases.some(c => ter[hexDe[c]] < 3)) continue;   // (une mare, ou un lac qui a déjà ses hexagones d'eau)
+    if (cases.some(c => ter[hexDe[c]] < 3)) continue;   // (un lac qui a déjà ses hexagones d'eau)
+    const mare = () => {
+      const u = pas / SQ3, cx = cases.reduce((s, c) => s + c % W, 0) / cases.length + 0.5, cy = cases.reduce((s, c) => s + Math.floor(c / W), 0) / cases.length + 0.5;
+      const pres = cases.reduce((m, c) => Math.hypot(c % W + 0.5 - cx, Math.floor(c / W) + 0.5 - cy) < Math.hypot(m % W + 0.5 - cx, Math.floor(m / W) + 0.5 - cy) ? c : m), h = hexDe[pres], t = g.liste[h];
+      mares.push({ h, taille: Math.sqrt(cases.length / Math.PI) / u, dx: (cx - t.gx) / u, dz: (cy - t.gy) / u });
+    };
+    if (cases.length < lmin) { mare(); continue; }
     const dans = v => comp.get(v) === c0, a = parcourir(c0, dans), b = parcourir(a, dans), long = dist.get(b) + 1;
-    if (long < lmin) continue;
+    if (long < lmin) { mare(); continue; }
     const largeur = clampL(cases.length / long * SQ3 / pas / 2 / LAC_DEMI);
     const tronc = simple(chaineDe(b)), pris = new Set(tronc);
-    if (tronc.length > 1) out.push({ cases: tronc, largeur });
+    if (tronc.length < 2) { mare(); continue; }   // (long, mais dans un seul hexagone)
+    out.push({ cases: tronc, largeur });
     // (les bras : les cases hors des hexagones du tronc, par morceaux d'un seul tenant, depuis la case qui touche le tronc)
     const reste = cases.filter(c => !pris.has(hexDe[c])), vu = new Set();
     for (const c of reste) {
@@ -419,5 +431,7 @@ export function fenetre(N, f, ville = new Set(), sansPont = new Set()) {
     for (const k of ch.cases || ch) { const i = loc(k); if (i >= 0) cur.push(i); else pousser(); }
     pousser();
   }
+  // (les mares : { case, taille, dx, dz } du moteur)
+  C.mares = (N.mares || []).map(m => ({ case: loc(m.h), taille: m.taille, dx: m.dx, dz: m.dz })).filter(m => m.case >= 0);
   return C;
 }

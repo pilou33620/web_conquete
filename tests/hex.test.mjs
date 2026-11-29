@@ -131,9 +131,23 @@ test('carte du moteur : lacs étroits en rubans, chaînes sans retour, cases des
     assert.ok(C.bras.some(b => b.largeur && b.cases.length > 1 && b.cases.every(i => i >= 0 && i < C.l * C.h)));
   }
   assert.equal(new Niveau(mp, 16).lacs.length, 0);
-  // une mare (deux cases) n'a pas de ruban
+  // une mare (deux cases) n'a pas de ruban : une mare du moteur, dans l'hexagone du lac, à sa taille et à sa place
   const mare = new Uint8Array(W * H).fill(2); mare[10 * W + 10] = mare[10 * W + 11] = 1;
-  assert.equal(new Niveau({ ...mp, terrain: mare }, 4).lacs.length, 0);
+  for (const pas of [4, 8]) {
+    const N = new Niveau({ ...mp, terrain: mare }, pas), u = pas / Math.sqrt(3);
+    assert.equal(N.lacs.length, 0);
+    assert.equal(N.mares.length, 1, `une mare à ${pas} cases`);
+    const [m] = N.mares, t = N.g.liste[m.h];
+    assert.ok([indexEn(N.g, 10.5, 10.5), indexEn(N.g, 11.5, 10.5)].includes(m.h));
+    assert.ok(Math.abs(m.taille - Math.sqrt(2 / Math.PI) / u) < 1e-9);
+    assert.ok(Math.hypot(t.gx + m.dx * u - 11, t.gy + m.dz * u - 10.5) < 1e-9, 'au centre du lac');
+    assert.equal(N.fertile[m.h], 0);
+    const C = fenetre(N, cadrer(N, 11, 10, 20, 20));
+    assert.deepEqual(C.mares.map(x => C.gl(x.case)), [m.h]);
+  }
+  assert.equal(new Niveau({ ...mp, terrain: mare }, 16).mares.length, 0);
+  // (le lac étroit du haut et son bras ne sont pas des mares)
+  assert.equal(new Niveau(mp, 4).mares.length, 0);
   // [lon, lat] → case : la carte d'un théâtre, ou sur la carte Monde le théâtre qui contient le point ; null hors de la carte
   const eu = { lon0: -11, lat1: 62, KX: 15.4659, KY: 22.19, W: 867, H: 733 };
   assert.deepEqual(versCase(eu, -4.5, 48).map(v => Math.round(v)), [101, 311]);
