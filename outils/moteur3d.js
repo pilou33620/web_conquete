@@ -8,6 +8,8 @@ export * as S from './anciens/scene.js';
 export * as P from './anciens/plateau.js';
 export * as M from './anciens/modeles.js';
 export * as V from './anciens/vie.js';
+export * as W from './anciens/monde.js';
+export * as Q from './anciens/quartiers.js';
 export * as MO from './anciens/modernes.js';
 export * as A from './anciens/animations.js';
 export * as T from './anciens/toon.js';

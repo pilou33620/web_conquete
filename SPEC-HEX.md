@@ -43,9 +43,16 @@ bibliothèque web_engine (section suivante, gardée pour l'histoire).
   moteur, la neige au sol du jeu gardée même sans flocons ; saison des bâtiments (`setSaison`).
 - **Qualité** : Légère, Normale, Riche = Basse, Moyenne, Haute du moteur (Moyenne sur écran tactile, Haute ailleurs par
   défaut) ; les paliers automatiques baissent d'un cran passé le palier 1, coupent les ombres, la définition, le décor.
-- **Perdu par rapport à web_engine** (pas dans web_engine_3D) : passants et charrettes des routes, troupeaux, barques
-  (`vie.js`, `faune.js`), vagues des côtes ; la vie fine des quartiers près du regard (`quartiers.js`, possible avec l'état
-  des villes à fabriquer) ; ponts dessinés ; parcellaire des champs.
+- **Vie, champs et ponts** (29/11/2026, web_engine_3D `b50814d`) : `vie.js`, `faune.js` et `eau.js` de web_engine tournent
+  dans web_engine_3D sur la grille du moteur. L'adaptateur leur donne la carte de la fenêtre (`nouvelleCarte`) et, de près,
+  l'état au format de web_engine (`majVie` : places, bâtiments, chemins, camps des cases) : passants des places, voyageurs,
+  cavaliers et charrettes des routes, vaches, moutons et bergers, faune des lisières, travaux des champs selon la saison,
+  barques des rivières, bateaux, lucioles, fenêtres la nuit ; oiseaux migrateurs, poissons et vagues des côtes. Tout près du
+  regard, la vie des quartiers (`quartiers.js` : marché, promeneurs, linge, lanternes) sur les maisons, tavernes et marchés,
+  d'après les relevés de leurs modèles. Le parcellaire des champs cultivés (`majChamps` : sillons, épouvantails, meules et
+  gerbes l'été, couleurs de la saison) remplace la végétation de ces cases ; ponts de planches ou de pierre là où un chemin
+  passe une rivière (`majPonts`, sauf gués et bacs). Les chemins suivent les points de passage de web_engine (`passage`),
+  ceux que suivent ses voyageurs.
 
 ## Le moteur commun web_engine (18/11/2026)
 
