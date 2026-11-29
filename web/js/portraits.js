@@ -4,8 +4,17 @@
 // centrée ; en portrait, les côtés sont rognés).
 import { uniform, GUN_MODELS } from './battle/formes.js';
 
-// sorte de figure d'après le régiment : cls (inf, cavalerie, artillerie), type, ordre dispersé, génération d'armes
-export function figureKind({ cls, type, light = false, arm = 1, general = false, wagon = false }) {
+// (SPEC-UNITES) la tenue propre d'une variante (type) sur sa figurine peinte (unites.js : coiffure, kilt, torse nu, ailes…)
+export const TENUE_2D = { garde_pied: 'garde', garde_cheval: 'garde', grenadiers_cheval: 'garde', highlanders: 'highlander', janissaires: 'janissaire',
+  cipayes: 'turban', akalis: 'turban', fuseens: 'turban', guerriers_bois: 'guerrier', cavaliers_plaines: 'guerrier', uhlans: 'uhlan', hussards_ailes: 'aile',
+  cosaques: 'cosaque', sipahis: 'turban', cavalerie_marathe: 'turban', sowars: 'turban', cavaliers_durrani: 'turban' };
+// sorte de figure d'après le régiment : cls (inf, cavalerie, artillerie), type (sa famille), ordre dispersé, génération d'armes ;
+// tenue : TENUE_2D de la variante, ajoutée après « ~ » à un fantassin ou un cavalier (« inf~highlander »)
+export function figureKind(o) {
+  const k = sorteFigure(o);
+  return o.tenue && /^(inf|gren|leger|cav)$/.test(k) ? `${k}~${o.tenue}` : k;
+}
+function sorteFigure({ cls, type, light = false, arm = 1, general = false, wagon = false }) {
   if (general || cls === 'cavalerie') return 'cav';
   if (cls === 'artillerie') return `canon.${type === 'mitrailleuses' ? 'reffye' : GUN_MODELS[Math.max(0, Math.min(GUN_MODELS.length - 1, arm ?? 0))]}`;
   if (wagon) return 'caisson';
@@ -23,9 +32,9 @@ export function drawPortrait(cv, art, kind, color, cls, name = '') {
   g.clearRect(0, 0, cv.width, cv.height);
   const k = cv.height / 64 * (cv.height > cv.width * 1.3 ? 1.12 : 1);
   g.setTransform(k, 0, 0, k, (cv.width - 56 * k) / 2, cv.height - 64 * k);
-  const H = kind === 'cav' ? 34 : kind.startsWith('canon') || kind === 'caisson' ? 38 : 50;
+  const k0 = kind.split('~')[0], H = k0 === 'cav' ? 34 : kind.startsWith('canon') || kind === 'caisson' ? 38 : 50;
   const coat = uniform(art.year, cls, name, kind === 'milice' ? 'milice' : '').coat;
-  const foot = kind === 'inf' || kind === 'gren' || kind === 'leger' || kind === 'milice' || kind === 'piquier';
+  const foot = k0 === 'inf' || k0 === 'gren' || k0 === 'leger' || k0 === 'milice' || k0 === 'piquier';
   const sp = art.sprite(kind, color, foot ? 0 : 1, H, 0, coat);
   const sc = H / sp.h;
   if (kind.startsWith('canon')) {

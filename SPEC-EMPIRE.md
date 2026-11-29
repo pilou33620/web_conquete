@@ -1179,6 +1179,12 @@ jouée), armée posée dans un bois (clairière), colonne sur l'hexagone de Pari
   Sucrerie). Proposé : lire `NIVEAU` (1 : maison de maître et trois rangs ; 2 : cinq rangs, séchoir ou moulin agrandi ;
   3 : la sucrerie ou manufacture, cheminée) et mettre `niveau` dans la clé du cache de `maillageBatiment` pour les clés
   `plantation_*` (aujourd'hui seulement `hotel`). Le jeu passe déjà `niveau` (`plateau.js`, bâtiments des emplacements).
+  **Fait le 29/11/2026** (web_engine, branche `we-modeles`, pour la 2.35.0) : 1, trois rangs, deux arbres au bout, le moulin
+  du sucre sous un appentis ; 2, cinq rangs, la case à bouillir du sucre et un second séchoir (la denrée en balles) sur le
+  devant ; 3, la sucrerie ou la manufacture et sa haute cheminée qui fume ; `niveau` entre dans la clé du cache des
+  `plantation_*`. Rien à changer dans le jeu (`hex/plateau.js` passe le niveau de la chaîne) : vérifié dans Chromium, les trois
+  niveaux posés autour de Moscou (chaînes de la vue retouchées dans la page, partie de `tests/bancs_unites.rs`), et dans la
+  maquette `batiments-empire.html` de web_engine (rangée « Plantations aux trois niveaux », village d'essai).
 - `rendu/plateau.js` : un `eclaircir(points)` de campagne (comme `Champ.eclaircir` en bataille : les arbres sur l'emprise de
   points `{ x, z, r }` s'ajourent en fondu dans le shader des arbres), pour les troupes en marche, que les arbres traversent
   encore pendant les deux ou trois secondes de la marche du tour ; le jeu l'appellerait à chaque image depuis

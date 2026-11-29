@@ -7,7 +7,7 @@ import { fusionRoutes, surTrace } from './carte/fusion-routes.js';
 import { UnitArt } from './battle/unites.js';
 import { profil } from './battle/qualite.js';
 import { uniform } from './battle/formes.js';
-import { figureKind, portraitGeneral } from './portraits.js';
+import { figureKind, portraitGeneral, TENUE_2D } from './portraits.js';
 import { Epoque, phylloxera, styleCarte, startTechs, startRails } from './epoque.js';
 import { AMB, LUM, majAmbiance, echellePlateau } from './carte/ambiance.js';
 import { Z, nuit } from './carte/ambiance.js';
@@ -2791,7 +2791,7 @@ export class MapView {
       ctx.fillStyle = 'rgba(20,24,16,.22)'; ctx.fillRect(1.5, 2, bw, bd);
       ctx.fillStyle = col; ctx.globalAlpha *= 0.28; ctx.fillRect(0, 0, bw, bd); ctx.globalAlpha /= 0.28;
       const light = unitLight(this.rules, r[1]) || a.fm === 'tirailleurs';
-      const kind = figureKind({ cls: uc, type: this.rules.units[r[1]]?.base || r[1], light, arm: r[6] ?? 1 });
+      const kind = figureKind({ cls: uc, type: this.rules.units[r[1]]?.base || r[1], light, arm: r[6] ?? 1, tenue: TENUE_2D[r[1]] });
       const per = uc === 'artillerie' ? Math.max(1, Math.round(3 * frac)) : Math.max(2, Math.round((uc === 'cavalerie' ? bw / 11 : bw / 7) * (light ? 1 : 2) * frac));
       const rows = uc === 'artillerie' || uc === 'cavalerie' || light ? 1 : 2, cols = Math.ceil(per / rows), m = ctx.getTransform();
       for (let q = 0; q < per; q++) {
@@ -2815,8 +2815,8 @@ export class MapView {
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       figs.sort((p, q) => p.y - q.y);
       for (const f of figs) {
-        const h = f.kind === 'cav' ? H * 0.95 : f.kind.startsWith('canon') ? H * 0.85 : H;
-        const sp = art.sprite(f.kind, col, f.kind === 'cav' || f.kind.startsWith('canon') ? 1 : 0, Math.round(h), 0, uniform(art.year, f.cls, f.name).coat), sc = h / sp.h;
+        const cav = f.kind.startsWith('cav'), h = cav ? H * 0.95 : f.kind.startsWith('canon') ? H * 0.85 : H;
+        const sp = art.sprite(f.kind, col, cav || f.kind.startsWith('canon') ? 1 : 0, Math.round(h), 0, uniform(art.year, f.cls, f.name).coat), sc = h / sp.h;
         ctx.drawImage(sp.cv, f.x - sp.ax * sc, f.y - sp.ay * sc, sp.cv.width * sc, sp.cv.height * sc);
       }
       ctx.setTransform(m0);

@@ -16,8 +16,31 @@ const ECH = 0.18;               // échelle des figurines (les bâtiments : 0,1)
 const CLAIR_R = 0.85, CLAIR_DZ = 0.15;
 const ANS = [1703, 1765, 1793, 1825, 1832];   // les paliers d'uniforme de web_engine (PALIERS : silex, Gribeauval, levée en masse…)
 export const palierDeAn = an => ANS.filter(a => an >= a).length;
-// ce que compte l'armée, dans le vocabulaire de maillageTroupe (les grenadiers avec la ligne, les tirailleurs en infanterie légère)
-export const armesTroupe = ar => ({ inf: (ar.inf || 0) + (ar.grenadiers || 0), leg: ar.tir || 0, cav: ar.cav || 0, art: ar.art || 0 });
+// (SPEC-UNITES) les figurines propres de la Garde et des régiments nationaux : type → [arme de maillageTroupe, genre de web_engine] ;
+// les autres variantes gardent la figurine de leur famille
+export const TENUES = {
+  garde_pied: ['inf', 'garde'], grenadiers_potsdam: ['inf', 'grenadier'], highlanders: ['inf', 'highlander'], janissaires: ['inf', 'janissaire'],
+  cipayes: ['inf', 'turban'], akalis: ['inf', 'turban'], guerriers_bois: ['leg', 'guerrier'], fuseens: ['art', 'fusees'],
+  garde_cheval: ['cav', 'garde'], grenadiers_cheval: ['cav', 'garde'], uhlans: ['cav', 'uhlan'], hussards_ailes: ['cav', 'aile'], hussards_mort: ['cav', 'hussard'],
+  cosaques: ['cav', 'cosaque'], sipahis: ['cav', 'turban'], cavalerie_marathe: ['cav', 'turban'], sowars: ['cav', 'turban'], cavaliers_durrani: ['cav', 'turban'],
+  cavaliers_plaines: ['cav', 'guerrier'],
+};
+// ce que compte l'armée, dans le vocabulaire de maillageTroupe (les grenadiers avec la ligne, les tirailleurs en infanterie légère) ;
+// vt : les effectifs de ses variantes (views : a.vt) ; les fuséens de Mysore, des tirailleurs, ont la figurine de l'artillerie (le chevalet)
+export function armesTroupe(ar, vt = {}) {
+  const f = vt.fuseens || 0;
+  return { inf: (ar.inf || 0) + (ar.grenadiers || 0), leg: Math.max(0, (ar.tir || 0) - f), cav: ar.cav || 0, art: (ar.art || 0) + f };
+}
+// les tenues à demander à maillageTroupe : pour chaque arme, { genre: part de ses effectifs } (rien sans variante habillée)
+export function tenuesTroupe(armes, vt = {}) {
+  const g = {};
+  for (const [t, n] of Object.entries(vt)) {
+    const [k, genre] = TENUES[t] || [];
+    if (!k || !(armes[k] > 0) || !(n > 0)) continue;
+    (g[k] ??= {})[genre] = Math.min(1, (g[k][genre] || 0) + n / armes[k]);
+  }
+  return g;
+}
 
 export class ArmeesPlateau {
   // pl : le plateau (hex/plateau.js) ; E : les modules du moteur
@@ -43,13 +66,13 @@ export class ArmeesPlateau {
       const a = d.a;
       if (!a || !this.montre(a)) continue;
       vus.add(a.id);
-      const marche = a.st === 'move' || a.st === 'retreat' || !!d.anim, armes = armesTroupe(mp.armesDe(a));
+      const marche = a.st === 'move' || a.st === 'retreat' || !!d.anim, armes = armesTroupe(mp.armesDe(a), a.vt), genres = tenuesTroupe(armes, a.vt);
       const couleur = mp.colors[a.o] || '#999999', c = M.compoTroupe(armes, leger);
-      const cle = `${couleur}|${palier}|${c.ligne},${c.leg},${c.cav},${c.art}|${marche}|${leger}`;
+      const cle = `${couleur}|${palier}|${c.ligne},${c.leg},${c.cav},${c.art}|${marche}|${leger}|${JSON.stringify(M.genresTroupe?.(genres, c) ?? '')}`;   // (la tenue de chaque figurine, pas les parts : une perte ne rebâtit rien)
       let v = this.vues.get(a.id);
       if (!v || v.cle !== cle) {
         if (v) M.jeterTroupe(v.grp);
-        v = { grp: M.maillageTroupe({ couleur, palier, armes, marche, leger }), cle, x: v?.x, y: v?.y };
+        v = { grp: M.maillageTroupe({ couleur, palier, armes, marche, leger, genres }), cle, x: v?.x, y: v?.y };
         v.grp.scale.setScalar(ECH); this.groupe.add(v.grp); this.vues.set(a.id, v);
         bouge = true;
       }

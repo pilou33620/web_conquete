@@ -352,7 +352,7 @@ export class Plateau {
         chantiers.set(c, m);
         continue;
       }
-      // (niveau : celui de la chaîne ; web_engine ne le lit que pour l'hôtel, les plantations le liront : SPEC-EMPIRE, « Page et rendu »)
+      // (niveau : celui de la chaîne ; web_engine le lit pour l’hôtel et, depuis la 2.35.0, les plantations : SPEC-EMPIRE, « Page et rendu »)
       const b = E.M.maillageBatiment({ cle, couleur, epoque, saison: this.saison, neige: this.neige, ruine, niveau });
       b.mesh.position.set(x - f.ox, E.P.dessus(i), z - f.oz); b.mesh.rotation.y = rot;
       this.villes.add(b.mesh); animer(b, couleur);

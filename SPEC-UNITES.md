@@ -121,6 +121,26 @@ Fait le 28/11/2026, tout ce qui précède :
   régiments nationaux en deux ans), `tests/unites.test.mjs` ;
 - références refaites : les écarts des parties du Sud-Ouest viennent tous des chevrons.
 
-Reste : des figurines 3D propres aux unités nationales et à la Garde (bonnets à poil, kilts, lances, plumes de la
-husaria, tenues des cosaques et des guerriers des Bois) seraient une demande à web_engine ; aujourd'hui chacune prend
-celle de sa famille, à la couleur de son camp. L'IA ne bâtit pas exprès l'école militaire de niveau 2 pour la Garde.
+Figurines propres, fait le 29/11/2026 (web_engine, branche `we-modeles`, pour la 2.35.0 : `maillageTroupe({ genres })`) :
+
+- 3D (armées de près, `hex/armees.js`) : `TENUES` (type → arme de `maillageTroupe`, genre) ; `armesTroupe(armes, vt)` (les
+  fuséens de Mysore comptent dans l'artillerie : le chevalet lance-fusées) et `tenuesTroupe(armes, vt)` (pour chaque arme, la
+  part de ses effectifs dans chaque tenue ; web_engine habille cette part de ses figurines, à partir du premier rang, une au
+  moins). La clé du groupe suit la tenue de chaque figurine (`genresTroupe` du moteur), pas les parts : une perte ne rebâtit
+  rien. Tenues : Gardes à pied (bonnet à poil, plastron blanc), Gardes à cheval et Grenadiers à cheval (bonnet à poil,
+  chevaux noirs), Grands Grenadiers de Potsdam (bonnet d'onglet des grenadiers), Highlanders (kilt, bonnet bleu à plumes),
+  janissaires (bonnet blanc à voile, robe longue), cipayes et akalis (turban), Guerriers des Bois (torse nu, plumes, écharpe
+  à la couleur du camp), uhlans (chapska, lance à flamme), hussards ailés (cuirasse, ailes, longue lance, chevaux gris),
+  Hussards de la Mort (hussard), cosaques (bonnet de fourrure, caftan sombre, lance, petits chevaux), sipahis, marathes,
+  moghols et durranis (turban, bouclier rond), Cavaliers des Plaines (torse nu, plumes, lance, cheval pie), fuséens (chevalet
+  lance-fusées). Les autres variantes gardent la figurine de leur famille.
+- Moteur : `views.rs` donne `vt` (effectifs des variantes) pour chaque armée visible, même d'un autre camp.
+- 2D (cartes d'unité, formations de la carte) : `portraits.js` `TENUE_2D` et `figureKind({ …, tenue })` (« inf~highlander ») ;
+  `battle/unites.js` peint la coiffure (bonnet écossais, bonnet de janissaire, turban, plumes, fourrure, chapska, casque), le
+  kilt, le torse nu du guerrier, le caftan du cosaque, les ailes de la husaria, les lances, les robes des chevaux. Sur les
+  cartes en portrait, la tête des cavaliers sort du cadre : leur tenue s'y voit surtout au cheval et à l'habit.
+- Vérifié dans Chromium : armée russe de la partie de `bancs_unites.rs` (Gardes, cosaques) de près, cartes de l'armée,
+  planche des figurines peintes ; maquette `troupes.html` de web_engine (« Régiments »). Essais : `tests/hex.test.mjs`
+  (tenues demandées, fuséens, types connus du moteur), `tests/portraits.test.mjs` (`figureKind` et tenue).
+
+Reste : l'IA ne bâtit pas exprès l'école militaire de niveau 2 pour la Garde.
