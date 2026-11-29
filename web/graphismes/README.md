@@ -29,7 +29,7 @@ que chaque import d'un fichier installé trouve son fichier, et échoue sinon.
 | Module de `rendu/` | Rôle |
 |---|---|
 | `scene.js`, `toon.js` | la scène, la caméra et la lumière ; l'ombrage toon et les contours, les briques des modèles (`lot`, `put`, `fige`, `boite`, `cyl`, `cone`, `sphere`) |
-| `plateau.js` | le terrain et la nature : cases, mer, rivières, bras de mer, forêts (les arbres ploient au vent), collines, montagnes, champs, saisons et neige |
+| `plateau.js` | le terrain et la nature : cases, mer, rivières, bras de mer, mares, forêts (les arbres ploient au vent, s'ajourent sous les troupes : `eclaircir`), collines, montagnes, champs, saisons et neige |
 | `modeles.js` | les bâtiments anciens (styles Ancien Régime, Lumières, Empire, Révolution industrielle) et les armées |
 | `modernes.js` | les bâtiments modernes : installations électriques, lignes (`pylone`, `BAT.ligne15`…`ligne400`), eau, déchets, quartiers, fermes ; leur catalogue (`INSTALLATIONS`, `QUARTIERS`) et les époques modernes (`EPOQUES`) ; les parties mobiles (`piece`) et leur animation (`modele`, `animer`) |
 | `animations.js` | la vie des bâtiments anciens hors partie : `animationsAncien(cle, epoque, boites, couleur)`, une recette par bâtiment (artisans, porteurs, passants, charrettes, bêtes, soldats, wagonnets, train) posée dans ses espaces libres (deux lignes de la recette seulement en qualité légère) ; `bivouacAncien(palier, couleur)`, l'armée au repos ; `maillageEnChantier({ cle, couleur, epoque, av })`, un bâtiment ancien monté à mesure des travaux sous ses échafaudages, ouvriers au travail ; animés par `modele()` et `animer()` |
@@ -121,6 +121,28 @@ S.reglerQualite(null, { decor: false, vie: false });           // le palier le p
 2. **Vérifier :** `node outils/verifier.mjs` (la galerie et la carte test utilisent `lib/`).
 3. **Versionner :** augmentez la version dans `lib/package.json` et décrivez le changement dans `lib/CHANGELOG.md`.
 4. **Publier :** poussez sur main. Les jeux reçoivent la demande de fusion le lundi suivant, ou tout de suite avec `bash outils/maj-graphismes.sh` (ou le bouton « Run workflow » de l'action « graphismes »).
+
+### Campagne : arbres ajourés, cases dégagées, mares (2.35.0)
+
+- **Arbres ajourés sous les troupes (`plateau.js`) :** `eclaircir(points)`, `points = [{ x, z, r }]` en coordonnées du plateau (celles de
+  `posCase`) : les arbres dont le pied tombe sur l'emprise d'un point s'ajourent en trame (fondu de Bayer dans le shader des arbres, plus ou
+  moins tôt d'un arbre à l'autre, un huitième des pixels gardé au centre). Rien n'est rebâti : à appeler à chaque image, par exemple avec la
+  place de chaque troupe, en marche ou à l'arrêt ; au plus 32 points ; `eclaircir([])` rend les arbres pleins. Buissons, rochers et ombres
+  restent.
+- **Cases dégagées sans changer leur teinte :** `etat.degages` (liste de cases, facultatif), lu par `construire(carte, etat)` et `majEtat(etat)` :
+  ni arbres, ni buttes, ni champs, ni fleurs sur ces cases (comme la case d'un fort), mais la teinte de la case reste ; quand seules ces
+  cases changent, seul le décor est refait. (`degager(cases)`, qui sert aux sièges, rebâtit tout et change la teinte d'un marais.)
+- **Mares :** champ facultatif `mares` de la carte donnée à `construire()` : les lacs ramassés plus petits qu'une case, une eau de mer
+  (le matériau des bras de mer) au contour irrégulier sur la case de terre, avec son fond de sable et son liseré de roche ; une case, ou
+  `{ case, taille, dx, dz }` (`taille` : rayon, 0,4 par défaut, de 0,12 à 0,6 ; `dx, dz` : décalage du centre, gardé sur le replat de la
+  case). Arbres et rochers s'en écartent, pas de champs sur la case.
+- **Bras de mer aux virages serrés :** la demi-largeur est bornée au rayon de courbure local (`bornerLargeur(pts, larg)`, exporté), pour
+  l'eau, le fond de sable et le liseré de roche : le ruban ne se replie plus (plus de fins traits clairs de très près).
+
+```js
+plateau.construire({ ...carte, mares: [c1, { case: c2, taille: 0.3, dx: 0.2, dz: -0.1 }] }, { ...etat, degages: [c3] });
+chaqueImage(() => plateau.eclaircir(troupes.map(t => ({ x: t.position.x, z: t.position.z, r: 0.8 }))));
+```
 
 ### Agents sur la carte (2.34.0)
 

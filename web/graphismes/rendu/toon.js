@@ -50,15 +50,18 @@ export function contour(g, ep) {
 export function fusion(geos) {
   let n = 0; for (const g of geos) n += g.attributes.position.count;
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), souple = geos.some(g => g.attributes.souple), Sp = souple ? new Float32Array(n) : null; let o = 0;
+  const Pd = souple && geos.some(g => g.attributes.pied) ? new Float32Array(n * 2).fill(1e5) : null;  // (sans pied : loin de tout, jamais ajouré)
   for (const g of geos) {
     P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3);
     if (g.attributes.color) C.set(g.attributes.color.array, o * 3);
     if (souple && g.attributes.souple) Sp.set(g.attributes.souple.array, o);
+    if (Pd && g.attributes.pied) Pd.set(g.attributes.pied.array, o * 2);
     o += g.attributes.position.count;
   }
   const r = new THREE.BufferGeometry();
   r.setAttribute('position', new THREE.BufferAttribute(P, 3)); r.setAttribute('normal', new THREE.BufferAttribute(N, 3)); r.setAttribute('color', new THREE.BufferAttribute(C, 3));
   if (souple) r.setAttribute('souple', new THREE.BufferAttribute(Sp, 1));  // 0 au pied, 1 à la cime : la part qui plie au vent (plateau.js)
+  if (Pd) r.setAttribute('pied', new THREE.BufferAttribute(Pd, 2));  // (x, z) du pied de l'arbre : eclaircir() de plateau.js
   r.computeBoundingSphere();
   return r;
 }

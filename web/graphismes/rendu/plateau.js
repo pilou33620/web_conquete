@@ -6,6 +6,9 @@
 // de cases voisines du fond vers la mer, qui finit (ou commence, pour un détroit) par la case d'eau où il débouche : une liste de cases
 // ou { cases, largeur } (largeur : facteur de la largeur, 1 par défaut). Un ruban d'eau de mer (la teinte et la transparence de la
 // mer) étroit au fond, qui s'élargit jusqu'à l'embouchure et s'y fond dans la mer ; sans berge de sable, sans cascade, sans barques.
+// mares (facultatif) : les lacs ramassés plus petits qu'une case, une eau de mer au contour irrégulier posée sur la case de terre :
+// une case, ou { case, taille, dx, dz } (taille : rayon, 0,4 par défaut, de 0,12 à 0,6 ; dx, dz : décalage du centre, gardé sur le
+// replat de la case).
 // Trois familles figées (tuiles, décor, rivières), reconstruites seulement quand la carte, la saison, la neige,
 // les arbres, le bâti ou les routes changent.
 import { THREE, scene, geo, posCase, voisin, hache, caseA, chaqueImage, qualite } from './scene.js';
@@ -29,14 +32,31 @@ const arrondi = v => Math.round(v * 200) / 200; // tailles arrondies au demi-cen
 export const U = { t: { value: 0 }, vent: { value: 0.3 }, gel: { value: 0 }, vague: { value: 1 }, dir: { value: 0 } };
 // le vent dans les arbres : les sommets portent leur souplesse (0 au pied, 1 à la cime) et le shader les pousse dans le sens du vent
 // (U.dir, U.vent tenus par meteo.js), en rafales décalées d'un arbre à l'autre. Les ombres, elles, restent immobiles.
+// Les arbres sur l'emprise des points d'eclaircir() s'ajourent : chacun d'après son pied (attribut pied, le même pour tout l'arbre),
+// plus ou moins tôt d'un arbre à l'autre, en trame de Bayer (des pixels écartés, de plus en plus nombreux vers le centre).
+const MAX_CLAIRS = 32, CLAIRS = { uClairs: { value: Array.from({ length: MAX_CLAIRS }, () => new THREE.Vector3()) }, uNClairs: { value: 0 } };
 function auVent(mat) {
   const m = mat.clone();
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uT: U.t, uVent: U.vent, uDir: U.dir });
-    sh.vertexShader = 'attribute float souple;\nuniform float uT;\nuniform float uVent;\nuniform float uDir;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    Object.assign(sh.uniforms, { uT: U.t, uVent: U.vent, uDir: U.dir }, CLAIRS);
+    sh.vertexShader = `attribute float souple;\nattribute vec2 pied;\nuniform float uT;\nuniform float uVent;\nuniform float uDir;
+uniform vec3 uClairs[${MAX_CLAIRS}];\nuniform int uNClairs;\nvarying float vClair;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       float ph = uT * 1.7 + transformed.x * 2.3 + transformed.z * 1.9;
       float rafale = (sin(ph) * 0.65 + sin(ph * 2.6 + 1.3) * 0.2 + 0.35) * (0.25 + uVent) * souple * souple * 0.05;
-      transformed.x += rafale * cos(uDir); transformed.z += rafale * sin(uDir);`);
+      transformed.x += rafale * cos(uDir); transformed.z += rafale * sin(uDir);
+      vClair = 0.0;
+      float alea = fract(sin(dot(pied, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      for (int k = 0; k < ${MAX_CLAIRS}; k++) {
+        if (k >= uNClairs) break;
+        vec3 c = uClairs[k];
+        vClair = max(vClair, 1.0 - smoothstep(c.z * 0.55, c.z, distance(pied, c.xy) + alea * c.z * 0.3));
+      }`);
+    sh.fragmentShader = 'varying float vClair;\n' + sh.fragmentShader.replace('void main() {', `void main() {
+      if (vClair > 0.0) {
+        vec2 a = floor(gl_FragCoord.xy), b = floor(a * 0.5);
+        float s = fract(dot(b, vec2(0.5, b.y * 0.75))) * 0.25 + fract(dot(a, vec2(0.5, a.y * 0.75)));
+        if (vClair * 0.85 > s + 0.03) discard;
+      }`);
   };
   m.customProgramCacheKey = () => 'auVent';
   return m;
@@ -49,11 +69,12 @@ scene.add(groupe);
 
 let C = null, H = [], HM = [], VB = [], familles = [], decors = [], eau = null, glace = null, liseres = null, surb = null, anneau = null, points = null;
 let saison = 2, neige = 0, gel = 0, sec = 0;  // sec : 0, 1 champs jaunis, 2 grillés (meteo.js, d'après la sécheresse)
-let E = { arbres: [], foret: [], bati: new Set(), routes: new Set(), traces: new Map(), sigRoutes: '', forts: new Set() }; // état du mois : ce qui change le décor (un fort dégage sa case d'arbres et de buttes ; traces : case → tracé de ses routes)
+let E = { arbres: [], foret: [], bati: new Set(), routes: new Set(), traces: new Map(), sigRoutes: '', forts: new Set(), degages: new Set() }; // état du mois : ce qui change le décor (un fort dégage sa case d'arbres et de buttes ; traces : case → tracé de ses routes ; degages : etat.degages)
 let rivPts = new Map(); // case → points des rivières qui la traversent (pour y écarter arbres et rochers)
 let cascades = [];      // pied des cascades { x, y, z } : leur écume (eau.js)
 let degages = new Set(); // cases des ouvrages de siège et des garnisons (sieges.js, monde.js) : ni arbres, ni buttes, ni champs, comme la case d'un fort
-const degage = i => E.forts.has(i) || degages.has(i);
+let enMare = new Set();  // cases des mares (C.mares) : pas de champs
+const degage = i => E.forts.has(i) || degages.has(i) || E.degages.has(i);
 
 export const hauteur = i => H[i] ?? 0;
 export const carte = () => C;
@@ -100,7 +121,7 @@ function deduireBiome(i, g0) {
   if (C.biome) return C.biome[i] || null;  // la carte du jeu donne ses biomes (générateur de web_royaumes)
   const t = C.terrain[i], vs = []; for (let d = 0; d < 6; d++) { const n = voisin(i, d); if (n >= 0) vs.push(C.terrain[n]); }
   if (t === 3 && !vs.some(v => v <= 1)) return 'desert';
-  if (g0 === 'prairie' && !E.routes.has(i) && !degage(i) && (vs.includes(2) || (C.riviere[i] && vs.some(v => v <= 2))) && hache(i, 90) < 0.7) return 'marais';
+  if (g0 === 'prairie' && !E.routes.has(i) && !E.forts.has(i) && !degages.has(i) && (vs.includes(2) || (C.riviere[i] && vs.some(v => v <= 2))) && hache(i, 90) < 0.7) return 'marais';
   if ((t === 4 || t === 5) && g0 !== 'bati' && vs.filter(v => v === 6).length >= 2) return 'toundra';
   return null;
 }
@@ -110,7 +131,7 @@ const BLANC = new THREE.Color(0xf4f7fb);
 const boise = i => E.foret[i] || E.arbres[i] > 0;
 /** Plaine cultivée : fertile, sans arbres, hors rivière. */
 const cultivee = i => C.terrain[i] === 4 && C.fertile[i] && !boise(i) && !C.riviere[i];
-const champ = i => cultivee(i) && !E.bati.has(i) && !E.routes.has(i) && !degages.has(i);
+const champ = i => cultivee(i) && !E.bati.has(i) && !E.routes.has(i) && !degages.has(i) && !E.degages.has(i) && !enMare.has(i);
 
 function genre(i) {
   const t = C.terrain[i];
@@ -148,7 +169,9 @@ export { matRiv as MAT_RIV };
 
 // ------------------------------------------------------------------ construction
 /** etat (facultatif, comme pour majEtat) : l'état de la partie est pris dès la construction, si bien que le décor n'est bâti
- *  qu'une fois (sans lui, l'appel à majEtat qui suit le rebâtit aussitôt : le double de temps, à chaque nouvelle carte). */
+ *  qu'une fois (sans lui, l'appel à majEtat qui suit le rebâtit aussitôt : le double de temps, à chaque nouvelle carte).
+ *  etat.degages (facultatif, ici comme pour majEtat) : les cases dont le décor est dégagé (ni arbres, ni buttes, ni champs, ni
+ *  fleurs, comme la case d'un fort) sans que leur teinte change ; quand seules elles changent, majEtat ne refait que le décor. */
 export function construire(carteServeur, etat) {
   C = carteServeur;
   geo.l = C.l; geo.h = C.h;
@@ -156,7 +179,7 @@ export function construire(carteServeur, etat) {
   familles = []; decors = [];
   const N = C.l * C.h;
   H = new Array(N).fill(0);
-  E = { arbres: C.arbres.slice(), foret: C.foret.slice(), bati: new Set(), routes: new Set(), traces: new Map(), sigRoutes: '', forts: new Set() };
+  E = { arbres: C.arbres.slice(), foret: C.foret.slice(), bati: new Set(), routes: new Set(), traces: new Map(), sigRoutes: '', forts: new Set(), degages: new Set() };
   // la mer : un plan translucide sur toute la carte, qui recouvre aussi les lacs
   const marge = 4, lx = Math.sqrt(3) * (C.l + 0.5) + 2 * marge, lz = 1.5 * (C.h - 1) + 2 + 2 * marge;
   eau = new THREE.Mesh(new THREE.PlaneGeometry(lx, lz), matMer);
@@ -227,6 +250,7 @@ function rebatir() {
   relief(N);
   rivieres(RS, RE);
   bras(BF, BE);
+  mares(BF, BE);
   const teinte = (TEINTES[saison] || TEINTES[2]).clone().lerp(PAILLE, Math.min(sec, 2) * 0.22);  // l'herbe sèche avec la sécheresse
   // les cases : écrites directement dans un seul maillage (positions, normales, couleurs), sans géométrie par case
   let nv = 0; for (let i = 0; i < N; i++) nv += HM[i] ? 90 : simple ? 12 + 6 * murs(i, H[i]).length : 72;
@@ -400,8 +424,12 @@ const VERTS = [0x3e7f34, 0x356f30, 0x4a8a3c];
 function arbre(L, x, y, z, s, i, k, conif) {
   const g0 = L.g.length, o0 = L.o.length;
   arbre0(L, x, y, z, s, i, k, conif);
-  // la souplesse de chaque sommet : sa hauteur au-dessus du pied de l'arbre, rapportée à la hauteur de l'arbre
-  for (const g of [...L.g.slice(g0), ...L.o.slice(o0)]) { const P = g.attributes.position, a = new Float32Array(P.count); for (let v = 0; v < P.count; v++) a[v] = Math.min(1, Math.max(0, (P.getY(v) - y) / (4.6 * s))); g.setAttribute('souple', new THREE.BufferAttribute(a, 1)); }
+  // la souplesse de chaque sommet : sa hauteur au-dessus du pied de l'arbre, rapportée à la hauteur de l'arbre ; et le pied (eclaircir)
+  for (const g of [...L.g.slice(g0), ...L.o.slice(o0)]) {
+    const P = g.attributes.position, a = new Float32Array(P.count), pd = new Float32Array(P.count * 2);
+    for (let v = 0; v < P.count; v++) { a[v] = Math.min(1, Math.max(0, (P.getY(v) - y) / (4.6 * s))); pd[2 * v] = x; pd[2 * v + 1] = z; }
+    g.setAttribute('souple', new THREE.BufferAttribute(a, 1)); g.setAttribute('pied', new THREE.BufferAttribute(pd, 2));
+  }
 }
 function arbre0(L, x, y, z, s, i, k, conif) {
   const ry = hache(i, k, 25) * 6;
@@ -554,7 +582,15 @@ export function parcelles(i) {
 }
 
 // ------------------------------------------------------------------ rivières : ruban de sable puis ruban d'eau, en courbes d'une case à l'autre
-function perp(pts, i) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; }
+// (un voisin au même endroit, le point répété à deux hauteurs d'un bras qui descend d'une case à l'autre, est sauté : les deux
+// points ont la même perpendiculaire, et le pan qui descend n'est pas vrillé en travers du ruban)
+function perp(pts, i) {
+  const n = pts.length, meme = (j, k) => pts[j][0] === pts[k][0] && pts[j][1] === pts[k][1];
+  let ia = Math.max(0, i - 1), ib = Math.min(n - 1, i + 1);
+  if (ia > 0 && meme(ia, i)) ia--;
+  if (ib < n - 1 && meme(ib, i)) ib++;
+  const a = pts[ia], b = pts[ib], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l];
+}
 /** Un ruban plat de demi-largeur larg (un nombre, ou une par point) le long de pts ([x, z] ou [x, z, y]) ; y : hauteur des points
  *  qui n'en ont pas. */
 export function ruban(pts, larg, y = 0) {
@@ -614,8 +650,9 @@ function troncon(BF, BE, ch, d, f, kl) {
   const pts = [], cas = [], lieu = j => { const q = posCase(j); return [q.x, q.z]; };
   const milieu = (i, j) => { const a = lieu(i), b = lieu(j); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
   for (let n = d; n <= f; n++) {
-    // (au-dessus de l'eau des rivières, à 0,012 : le fond de sable du bras, à 0,014 et 0,016, cache une rivière qui passe dessous)
-    const i = ch[n], k = posCase(i), av = ch[n - 1], ap = ch[n + 1], y = H[i] + 0.02;
+    // (au-dessus de l'eau des rivières, à 0,012 : le fond de sable du bras, à 0,024 et 0,026, cache une rivière qui passe dessous ;
+    // et au-dessus d'une case de forêt voisine, à 0,02, où le ruban déborde : sinon l'eau y passe sur l'herbe, sans son fond)
+    const i = ch[n], k = posCase(i), av = ch[n - 1], ap = ch[n + 1], y = H[i] + 0.03;
     const A = av != null ? milieu(i, av) : [k.x + 0.2, k.z - 0.2], B = ap != null ? milieu(i, ap) : [k.x - 0.15, k.z + 0.15];
     const M = [k.x + (hache(k.c, k.r, 5) - 0.5) * 0.4, k.z + (hache(k.c, k.r, 6) - 0.5) * 0.4];
     // (d'une case à la suivante plus basse, l'eau descend le flanc : le même point du bord, aux deux hauteurs)
@@ -627,10 +664,10 @@ function troncon(BF, BE, ch, d, f, kl) {
   // la largeur : du fond (étroit) vers l'embouchure (large), en trompe ; un détroit, ouvert aux deux bouts, est large partout
   const ouv0 = d > 0, ouv1 = f < ch.length - 1;
   const lg = [0]; for (let k = 1; k < pts.length; k++) lg.push(lg[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
-  const larg = lg.map(l => {
+  const larg = bornerLargeur(pts, lg.map(l => {
     const t = l / (lg[lg.length - 1] || 1), u = ouv0 === ouv1 ? +ouv0 : ouv1 ? t : 1 - t;
     return (BRAS_FOND + (BRAS_BOUCHE - BRAS_FOND) * u ** 1.2) * kl;
-  });
+  }));
   // les arbres et les rochers à l'écart de l'eau (presRiviere) : le milieu et les deux rives
   pts.forEach((q, k) => {
     const [px, pz] = perp(pts, k), w = larg[k], i = cas[k];
@@ -652,6 +689,61 @@ function troncon(BF, BE, ch, d, f, kl) {
   for (const e of fin) { pts.push(e.p); larg.push(e.w); }
   for (const e of debut) { pts.unshift(e.p); larg.unshift(e.w); }
   p(BE, ruban(pts, larg), 0xffffff, 0, 0, 0, 0, 0);
+}
+/** Les demi-largeurs larg d'un ruban le long de pts ([x, z, …]) sans repli aux virages serrés : bornées à 0,9 × le rayon de
+ *  courbure local (le cercle qui passe par le point et les points distincts deux pas avant et deux pas après, ce qui couvre aussi
+ *  le coude d'une case à l'autre), la largeur ne variant pas plus vite que la moitié du chemin parcouru ; puis, là où un bord du
+ *  ruban (tel que ruban() le trace) revient encore en arrière d'un point au suivant, les deux largeurs réduites jusqu'à ce qu'il
+ *  avance. */
+export function bornerLargeur(pts, larg) {
+  const n = pts.length, l = larg.slice(), d = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  // (deux points distincts plus loin : à la descente d'une case à l'autre, le même point est répété à deux hauteurs)
+  const pas = (k, s) => { let j = k; for (let m = 0; m < 2;) { const o = j + s; if (o < 0 || o >= n) break; if (d(pts[j], pts[o]) > 1e-6) m++; j = o; } return pts[j]; };
+  for (let k = 0; k < n; k++) {
+    const a = pas(k, -1), b = pts[k], c = pas(k, 1), aire2 = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+    if (aire2 > 1e-9) l[k] = Math.min(l[k], 0.9 * d(a, b) * d(b, c) * d(c, a) / (2 * aire2));
+  }
+  for (let k = 1; k < n; k++) l[k] = Math.min(l[k], l[k - 1] + 0.5 * d(pts[k - 1], pts[k]));
+  for (let k = n - 2; k >= 0; k--) l[k] = Math.min(l[k], l[k + 1] + 0.5 * d(pts[k + 1], pts[k]));
+  // (chaque bord doit avancer d'au moins un dixième de l'axe ; quelques passes, une réduction pouvant gêner le segment d'avant)
+  for (let passe = 0, encore = true; encore && passe < 8; passe++) {
+    encore = false;
+    for (let k = 0; k + 1 < n; k++) {
+      const ux = pts[k + 1][0] - pts[k][0], uz = pts[k + 1][1] - pts[k][1], u2 = ux * ux + uz * uz, pa = perp(pts, k), pb = perp(pts, k + 1);
+      if (u2 < 1e-12) continue;
+      const avance = s => ux * (ux + s * (pb[0] * l[k + 1] - pa[0] * l[k])) + uz * (uz + s * (pb[1] * l[k + 1] - pa[1] * l[k]));
+      for (let e = 0; e < 30 && Math.min(avance(1), avance(-1)) < 0.1 * u2; e++) { l[k] *= 0.85; l[k + 1] *= 0.85; encore = true; }
+    }
+  }
+  return l;
+}
+// ------------------------------------------------------------------ mares : les lacs plus petits qu'une case (C.mares), une eau ramassée
+// au contour irrégulier, comme un bras de mer : le fond de sable, le liseré de roche, l'eau translucide de la mer
+function mares(BF, BE) {
+  enMare = new Set();
+  for (const m of C.mares || []) {
+    const i = typeof m === 'number' ? m : m?.case;
+    if (!(i >= 0 && i < H.length) || !TERRE(C.terrain[i])) continue;
+    // (sur le replat de la case, rayon RI : pas sur la pente d'une colline)
+    const r = Math.max(0.12, Math.min(0.6, m.taille ?? 0.4)), lim = Math.max(0, 0.7 - r), q = posCase(i), y = H[i] + 0.02;
+    let dx = m.dx || 0, dz = m.dz || 0; const lo = Math.hypot(dx, dz); if (lo > lim) { dx *= lim / lo; dz *= lim / lo; }
+    const x = q.x + dx, z = q.z + dz, NB = 14, bord = Array.from({ length: NB }, (_, k) => 0.8 + hache(i, k, 131) * 0.3);
+    const disque = (e, h) => {
+      const pos = [], pt = k => { const a = k * Math.PI * 2 / NB, rr = r * bord[k % NB] + e; return [Math.cos(a) * rr, h, Math.sin(a) * rr]; };
+      for (let k = 0; k < NB; k++) pos.push(0, h, 0, ...pt(k + 1), ...pt(k));   // (dans l'ordre qui tourne la face vers le haut)
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, v) => (v % 3 === 1 ? 1 : 0)), 3));
+      return g;
+    };
+    p(BF, disque(0.025, y - 0.006), nv(ROCHE2, 0.3), x, 0, z, 0, 0);
+    p(BF, disque(0, y - 0.004), TERR.hautfond[0], x, 0, z, 0, 0);
+    p(BE, disque(0, y), 0xffffff, x, 0, z, 0, 0);
+    // (les arbres et les rochers à l'écart : le milieu et le bord, presRiviere)
+    if (!rivPts.has(i)) rivPts.set(i, []);
+    const pr = rivPts.get(i); pr.push([x, z]);
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; pr.push([x + Math.cos(a) * r * 0.6, z + Math.sin(a) * r * 0.6]); }
+    enMare.add(i);
+  }
 }
 const RIV_CRUE = new THREE.Color(0x8f8460), RIV_SALE = new THREE.Color(0x6f7f45);
 let crue = 0, sale = 0;
@@ -692,14 +784,23 @@ export function majEtat(etat, forcer = false) {
   const nq = Math.round((etat.meteo?.neige_sol || 0) * 10) / 10;
   const change = !pareil(cs.arbres, E.arbres) || !pareil(cs.foret, E.foret) || !memes(bati, E.bati) || sigRoutes !== E.sigRoutes || !memes(forts, E.forts) || etat.saison !== saison || nq !== neige;
   const traces = sigRoutes === E.sigRoutes ? E.traces : new Map([...liens].map(([i, vs]) => [i, traceRoute(i, vs)]));
-  E = { arbres: cs.arbres.slice(), foret: cs.foret.slice(), bati, routes, traces, sigRoutes, forts };
+  // (etat.degages : seul le décor est refait, pas les cases, dont la teinte ne change pas)
+  const degs = new Set(etat.degages || []), autres = !memes(degs, E.degages);
+  E = { arbres: cs.arbres.slice(), foret: cs.foret.slice(), bati, routes, traces, sigRoutes, forts, degages: degs };
   saison = etat.saison; neige = nq;
-  if (change || forcer) rebatir();
+  if (change || forcer) rebatir(); else if (autres) refaireDecor();
   territoires(etat);
 }
 
 /** Les cases à dégager de leur décor (ouvrages de siège, garnisons) : le décor est refait si elles changent. */
 export function degager(cases) { if (memes(cases, degages)) return; degages = new Set(cases); if (C) rebatir(); }
+/** Les arbres sur l'emprise des points [{ x, z, r }] (coordonnées du plateau, comme posCase) s'ajourent en fondu, un à un, dans le
+ *  shader des arbres (rien n'est rebâti : à appeler à chaque image, par exemple avec la place de chaque troupe) ; au plus 32
+ *  points, les suivants ignorés ; [] : tous les arbres pleins. Les buissons, les rochers et les ombres restent. */
+export function eclaircir(points = []) {
+  const n = Math.min(points.length, MAX_CLAIRS); CLAIRS.uNClairs.value = n;
+  for (let k = 0; k < n; k++) CLAIRS.uClairs.value[k].set(points[k].x, points[k].z, points[k].r);
+}
 
 function coin(x, z, r, k, y) { const a = (60 * k - 30) * Math.PI / 180; return [x + Math.cos(a) * r, y, z + Math.sin(a) * r]; }
 /** Liseré au bord des territoires : sombre dessous, couleur du royaume dessus, posé sur le dessus de chaque case. */
