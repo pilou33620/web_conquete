@@ -839,6 +839,19 @@ pub fn player_state(g: &mut Game, since: i64) -> Val {
                        "y" => _round_v(&a.at("y"), 2), "st" => a.at("state"), "sk" => a.at("stance"), "h" => a.at("hidden"),
                        "n" => a.at("at_node"), "men" => py::round(g.army_men(&a)), "gen" => _gen(&a.get("gen")),
                        "fm" => a.get_or("fm", "ligne"), "armes" => Game::armes_de(&a.at("regs"))}; // armes : effectifs par arme (rules.ARMES)
+        // (SPEC-UNITES) vt : effectifs des variantes (la Garde, les régiments nationaux), que la page habille de leurs figurines
+        let vt = dict! {};
+        for r in a.at("regs").iter() {
+            let t = r.at("type");
+            let u = R::UNITS().get(t.s());
+            if u.is_some() && u.get("base").is_some() && u.get("base") != t {
+                let n = vt.get_or(t.s(), 0).f() + r.atf("n").round();
+                vt.set(t.s(), n as i64);
+            }
+        }
+        if !vt.is_empty() {
+            d.set("vt", vt);
+        }
         if a.getb("boat") {
             d.set("boat", 1);
         }

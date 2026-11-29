@@ -4,7 +4,7 @@ import { fmtMen, unitCls, toursTxt, partTour, TOUR_DAYS } from './map.js';
 import { Tuto } from './tuto.js';
 import { UnitArt } from './battle/unites.js';
 import { profil } from './battle/qualite.js';
-import { figureKind, drawPortrait } from './portraits.js';
+import { figureKind, drawPortrait, TENUE_2D } from './portraits.js';
 import { chevrons, chevronsSvg, ficheHtml } from './unites-fiche.js';
 import { valeursTable } from './valeurs.js';
 import { Decouvertes } from './decouvertes.js';
@@ -1241,7 +1241,7 @@ export class UI {
     if (art.year !== year) { art.year = year; art.sprites.clear(); }
     for (const cv of cvs) {
       const [type, arm, owner] = cv.dataset.fig.split('|'), u = this.rules.units[type] || {}, cls = unitCls(this.rules, type);
-      drawPortrait(cv, art, figureKind({ cls, type: u.base || type, light: !!u.light, arm: +arm }), this.map.colors[owner] || '#888', cls, u.name || '');
+      drawPortrait(cv, art, figureKind({ cls, type: u.base || type, light: !!u.light, arm: +arm, tenue: TENUE_2D[type] }), this.map.colors[owner] || '#888', cls, u.name || '');
     }
   }
 

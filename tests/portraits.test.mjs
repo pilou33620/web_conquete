@@ -17,6 +17,11 @@ test('la figure suit l’arme, le type et l’époque', () => {
   assert.equal(figureKind({ cls: 'inf', type: 'ligne', general: true }), 'cav');
   assert.equal(figureKind({ cls: 'artillerie', type: 'artillerie', arm: 2 }), 'canon.gribeauval');
   assert.equal(figureKind({ cls: 'artillerie', type: 'artillerie', arm: 99 }), 'canon.75');
+  // (SPEC-UNITES) la tenue propre d'une variante, sur un fantassin ou un cavalier seulement
+  assert.equal(figureKind({ cls: 'inf', type: 'ligne', arm: 2, tenue: 'highlander' }), 'inf~highlander');
+  assert.equal(figureKind({ cls: 'cavalerie', type: 'cavalerie', tenue: 'uhlan' }), 'cav~uhlan');
+  assert.equal(figureKind({ cls: 'inf', type: 'ligne', general: true, tenue: 'turban' }), 'cav~turban');
+  assert.equal(figureKind({ cls: 'artillerie', type: 'artillerie', arm: 2, tenue: 'turban' }), 'canon.gribeauval');
   assert.equal(figureKind({ cls: 'artillerie', type: 'mitrailleuses', arm: 5 }), 'canon.reffye');
 });
 

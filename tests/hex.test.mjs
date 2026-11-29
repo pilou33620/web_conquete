@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { Grille, K, versEcran, versJeu } from '../web/js/hex/grille.js';
 import { Niveau, NIVEAUX, choisirPas, cadrer, couvre, fenetre, indexEn, simple, versCase } from '../web/js/hex/carte-moteur.js';
 import { PALIERS, Regulateur } from '../web/js/hex/qualite.js';
-import { palierDeAn, armesTroupe } from '../web/js/hex/armees.js';
+import { palierDeAn, armesTroupe, tenuesTroupe, TENUES } from '../web/js/hex/armees.js';
 
 test('la grille retrouve l’hexagone sous chaque point', () => {
   const g = new Grille(272, 337, 4);
@@ -179,6 +179,23 @@ test('les armées de près : uniforme de l’année et armes des figurines', () 
   assert.deepEqual([1700, 1702, 1703, 1790, 1793, 1830, 1832, 1900].map(palierDeAn), [0, 0, 1, 2, 3, 4, 5, 5]);
   // les grenadiers avec la ligne, les tirailleurs en infanterie légère
   assert.deepEqual(armesTroupe({ inf: 300, grenadiers: 50, tir: 240, cav: 200 }), { inf: 350, leg: 240, cav: 200, art: 0 });
+});
+
+// (SPEC-UNITES) la Garde et les régiments nationaux demandent leurs figurines à web_engine (maillageTroupe, genres)
+test('troupes de près : les tenues des variantes', async () => {
+  // sans variante : rien à demander
+  assert.deepEqual(tenuesTroupe(armesTroupe({ inf: 600, cav: 200 })), {});
+  // un régiment de la Garde à pied (240, avec 360 de ligne), des uhlans et des hussards ailés : la part de chacun dans son arme
+  const ar = { inf: 360, grenadiers: 240, cav: 400 }, vt = { garde_pied: 240, uhlans: 200, hussards_ailes: 100, caroleens: 300 };
+  assert.deepEqual(tenuesTroupe(armesTroupe(ar, vt), vt), { inf: { garde: 0.4 }, cav: { uhlan: 0.5, aile: 0.25 } });
+  // les fuséens de Mysore (des tirailleurs) prennent la figurine de l'artillerie : le chevalet lance-fusées
+  const vf = { fuseens: 240, cipayes: 300 }, af = armesTroupe({ inf: 300, tir: 240 }, vf);
+  assert.deepEqual(af, { inf: 300, leg: 0, cav: 0, art: 240 });
+  assert.deepEqual(tenuesTroupe(af, vf), { inf: { turban: 1 }, art: { fusees: 1 } });
+  // chaque type habillé est bien une unité du moteur
+  const { readFile } = await import('node:fs/promises');
+  const regles = await readFile(new URL('../rust/conquete/src/rules.rs', import.meta.url), 'utf8');
+  for (const t of Object.keys(TENUES)) assert.ok(regles.includes(`("${t}", "`), t);
 });
 
 // (RESTE-A-FAIRE, « Bâtiments ») un chantier qui commence ne déplace pas les bâtiments déjà posés autour de la place

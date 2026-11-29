@@ -24,6 +24,10 @@ function headgear(kind, year) {
   if (year < 1806) return kind === 'leger' ? 'shako' : 'bicorne';
   return year < 1860 ? 'shako' : 'kepi';
 }
+// (SPEC-UNITES) les tenues propres de la Garde et des régiments nationaux (« inf~highlander », « cav~uhlan » : portraits.figureKind) :
+// leur coiffure ; le highlander a son kilt, le guerrier des Bois le torse nu, le cosaque son caftan, la husaria ses ailes
+const TENUE_HAT = { garde: 'ourson', highlander: 'ecossais', janissaire: 'bork', turban: 'turban', guerrier: 'plumes', cosaque: 'fourrure', uhlan: 'chapska', aile: 'casque' };
+const PEAU_NUE = '#c98e64', CAFTAN = '#2e3448';
 // petit outil de dessin, en unités u (un homme debout mesure 10 u, les pieds en 0, la tête en haut)
 function pen(g, u) {
   const path = pts => { g.beginPath(); g.moveTo(pts[0] * u, pts[1] * u); for (let k = 2; k < pts.length; k += 2) g.lineTo(pts[k] * u, pts[k + 1] * u); };
@@ -63,7 +67,8 @@ export class UnitArt {
     const key = `${kind}|${color}|${coat}|${face}|${hb}|${pose}`;
     let sp = this.sprites.get(key);
     if (sp) { this.sprites.delete(key); this.sprites.set(key, sp); return sp; }   // le plus récemment servi passe en fin de file
-    const h = Math.pow(1.08, hb);
+    const h = Math.pow(1.08, hb), tenue = kind.split('~')[1];
+    kind = kind.split('~')[0];
     const wide = kind === 'cav' || kind === 'colonel' || kind.startsWith('canon') || kind === 'caisson' || kind === 'attelage';
     // marge à droite et en bas pour l'ombre portée (vers le sud-est)
     const W = Math.ceil(h * (wide ? 2.4 : 1.25)), HH = Math.ceil(h * (wide ? 1.9 : 1.62));
@@ -73,10 +78,10 @@ export class UnitArt {
     const ax = Math.round(W * (wide ? 0.44 : 0.36)), ay = Math.round(HH - h * (wide ? 0.2 : 0.22));
     g.translate(ax, ay);   // origine : les pieds
     const u = h / 10;
-    if (kind === 'cav' || kind === 'colonel' || kind === 'attelage') this.horse(g, u, color, face, pose, kind, coat);
+    if (kind === 'cav' || kind === 'colonel' || kind === 'attelage') this.horse(g, u, color, face, pose, kind, coat, tenue);
     else if (kind.startsWith('canon')) this.gun(g, u, face, kind.split('.')[1]);   // « canon.75 » : son modèle
     else if (kind === 'caisson') this.limber(g, u, face, pose);
-    else this.soldier(g, u, kind, color, face, pose, coat);
+    else this.soldier(g, u, kind, color, face, pose, coat, tenue);
     sp = { cv, ax, ay, h };
     this.sprites.set(key, sp);
     this.bytes += W * HH * 4;
@@ -89,13 +94,13 @@ export class UnitArt {
     g.fillStyle = 'rgba(16,14,8,0.26)';
     g.beginPath(); g.ellipse(Math.cos(a) * len * u * 0.5, Math.sin(a) * len * u * 0.5, len * u * 0.55, wid * u, a, 0, TAU); g.fill();
   }
-  soldier(g, u, kind, color, face, pose, coatIn = null) {
+  soldier(g, u, kind, color, face, pose, coatIn = null, tenue = '') {
     const P = pen(g, u), year = this.year;
     const milice = kind === 'milice', officer = kind === 'officier' || kind === 'drapeau', drum = kind === 'tambour', servant = kind === 'servant';
-    const U = uniform(year, servant ? 'artillerie' : 'inf', '', kind), base = coatIn ?? U.coat;
+    const U = uniform(year, servant ? 'artillerie' : 'inf', '', kind), nu = tenue === 'guerrier', base = nu ? PEAU_NUE : coatIn ?? U.coat, sobre = milice || nu;
     const coat = milice ? U.coat : officer ? dark(base, 0.1) : base;
     const coatD = dark(coat, 0.35), coatL = lite(coat, 0.16);
-    const trous = U.trous, trousD = dark(trous, 0.2);
+    const trous = nu ? '#7a4a2a' : U.trous, trousD = dark(trous, 0.2);
     const gaiter = year < 1845 && !officer ? '#1d1916' : '#2a2420';
     const facing = milice ? '#5a4632' : color;   // (les revers à la couleur du camp, comme en 3D)
     const prof = face === 1 || face === 3, back = face === 2;
@@ -122,21 +127,23 @@ export class UnitArt {
       P.r(gaiter, -1.15, -2.6, 1.0, 2.6 - lf); P.r(gaiter, 0.15, -2.6, 1.0, 2.6 - rf);
       P.r('#15110d', -1.2, -0.45 - lf, 1.1, 0.45); P.r('#15110d', 0.1, -0.45 - rf, 1.1, 0.45);
     }
+    if (tenue === 'highlander') P.r('#2f4f3a', prof ? -1.3 : -1.6, -5.4, prof ? 2.5 : 3.2, 2.1);   // le kilt
     g.save(); if (lean) g.translate(lean * u, 0);
     // habit : corps, basques (retroussis clairs), ombre du flanc droit
     const bw = prof ? 2.3 : 3.1;
     if (prof) {
       P.p(coat, -1.15, -8.2, 1.1, -8.2, 1.25, -5.0, -0.9, -5.0, -1.5, -3.9, -1.0, -3.8);   // basque derrière
-      if (!milice) P.p(facing, -1.45, -4.1, -1.0, -3.85, -0.75, -4.9);
+      if (!sobre) P.p(facing, -1.45, -4.1, -1.0, -3.85, -0.75, -4.9);
       P.r(coatD, 0.35, -8.0, 0.75, 3.0);
     } else {
       P.p(coat, -bw / 2, -8.2, bw / 2, -8.2, bw / 2 + 0.25, -4.4, -bw / 2 - 0.25, -4.4);
-      if (!milice && !back && year < 1860) { P.p(facing, -bw / 2 - 0.25, -4.4, -bw / 2 + 0.35, -4.4, -bw / 2 + 0.1, -5.4); P.p(facing, bw / 2 + 0.25, -4.4, bw / 2 - 0.35, -4.4, bw / 2 - 0.1, -5.4); }
+      if (!sobre && !back && year < 1860) { P.p(facing, -bw / 2 - 0.25, -4.4, -bw / 2 + 0.35, -4.4, -bw / 2 + 0.1, -5.4); P.p(facing, bw / 2 + 0.25, -4.4, bw / 2 - 0.35, -4.4, bw / 2 - 0.1, -5.4); }
       P.r(coatD, bw / 2 - 0.7, -8.0, 0.75, 3.6);
-      if (back && !milice && year < 1860) P.p(facing, -0.9, -5.2, 0.9, -5.2, 0.6, -4.2, -0.6, -4.2);   // retroussis (pas sur la capote de 1870)
+      if (back && !sobre && year < 1860) P.p(facing, -0.9, -5.2, 0.9, -5.2, 0.6, -4.2, -0.6, -4.2);   // retroussis (pas sur la capote de 1870)
     }
     // revers du plastron, buffleteries, giberne, sac
-    if (!milice && !servant) {
+    if (nu && !back) P.l(color, 0.5, -bw / 2 + 0.2, -8.0, bw / 2 - 0.3, -4.9);   // l'écharpe du guerrier, à la couleur du camp
+    if (!sobre && !servant) {
       if (face === 0) {
         if (fine && year < 1815 && !officer) P.p(facing, -0.55, -8.1, 0.55, -8.1, 0.4, -5.6, -0.4, -5.6);
         if (!officer) { P.l(WHITE, 0.42, -bw / 2 + 0.2, -8.0, bw / 2 - 0.3, -4.9); P.l(WHITE, 0.42, bw / 2 - 0.2, -8.0, -bw / 2 + 0.3, -4.9); }
@@ -228,7 +235,7 @@ export class UnitArt {
     P.e(back ? '#4a3626' : SKIN, hx, -9.0, 0.85, 0.88);
     if (prof) P.e('#4a3626', hx - 0.45, -9.15, 0.5, 0.65);   // cheveux, queue
     if (!back && fine) P.e(dark(SKIN, 0.25), hx + (prof ? 0.7 : 0), -8.85, 0.12, 0.12);
-    this.hat(P, headgear(servant ? 'inf' : kind, year), hx, prof, back, color, kind, fine);
+    this.hat(P, TENUE_HAT[tenue] || headgear(servant ? 'inf' : kind, year), hx, prof, back, color, kind, fine);
     g.restore();
   }
   // coiffures : la tête est en (hx, −9)
@@ -263,14 +270,39 @@ export class UnitArt {
       case 'rond':     // chapeau rond des miliciens
         P.e('#3d2f22', hx, -9.55, 1.6, 0.45); P.r('#3d2f22', hx - 0.75, -10.6, 1.5, 1.05);
         break;
+      case 'ecossais': // bonnet bleu des highlanders, plumes noires
+        P.e('#2a3a6a', hx, -9.85, 1.1, 0.45); P.e(HAT, hx - 0.45, -10.6, 0.5, 0.9); P.e('#c83a2a', hx, -10.2, 0.2, 0.2);
+        break;
+      case 'bork':     // bonnet blanc des janissaires, son voile tombe dans le dos
+        if (prof || back) P.p('#e2dccd', hx - 0.5, -11.4, hx - 1.3, -8.4, hx - 0.6, -8.3);
+        P.p(WHITE, hx - 0.75, -9.6, hx + 0.75, -9.6, hx + 0.55, -12, hx - 0.55, -12);
+        if (!back && fine) P.r(BRONZE, hx - 0.2 + (prof ? 0.4 : 0), -10.6, 0.4, 0.6);
+        break;
+      case 'turban':
+        P.e(WHITE, hx, -9.85, 1.05, 0.72); if (fine && !back) P.e(color, hx + (prof ? 0.6 : 0), -9.95, 0.2, 0.2);
+        break;
+      case 'plumes':   // cheveux noirs, deux plumes blanches à pointe rouge
+        P.e('#1f1712', hx, -9.4, 0.9, 0.55);
+        P.l(WHITE, 0.3, hx - 0.2, -9.6, hx - 0.6, -11.6); P.l(WHITE, 0.3, hx + 0.2, -9.6, hx + 0.5, -11.4);
+        if (fine) { P.e('#c83a2a', hx - 0.6, -11.6, 0.18, 0.25); P.e('#c83a2a', hx + 0.5, -11.4, 0.18, 0.25); }
+        break;
+      case 'fourrure': // bonnet de fourrure des cosaques
+        P.r('#3a2a1e', hx - 0.95, -11.2, 1.9, 1.7); P.r(color, hx - 0.7, -11.35, 1.4, 0.3);
+        break;
+      case 'chapska':  // la chapska des uhlans, son plateau carré
+        P.r(HAT, hx - 0.6, -10.6, 1.2, 0.9); P.p(color, hx - 1.1, -11.1, hx, -11.6, hx + 1.1, -11.1, hx, -10.6);
+        break;
+      case 'casque':   // le casque d'acier de la husaria
+        P.e('#cfd3d8', hx, -9.7, 0.95, 0.8); P.r('#cfd3d8', hx - 0.1, -9.6, 0.2, 0.9);
+        break;
     }
   }
   // cheval (et son cavalier) : pose & 3 = allure (0 au pas arrêté, 1 au pas, 2 au galop), (pose >> 2) & 3 = phase
   // de l'allure, pose >> 4 = robe
-  horse(g, u, color, face, pose, kind, coat = null) {
-    const rc = coat ?? uniform(this.year, 'cavalerie', '', kind).coat;   // (l'habit du cavalier)
+  horse(g, u, color, face, pose, kind, coat = null, tenue = '') {
+    const rc = tenue === 'cosaque' ? CAFTAN : tenue === 'guerrier' ? PEAU_NUE : coat ?? uniform(this.year, 'cavalerie', '', kind).coat;   // (l'habit du cavalier)
     const m = u * 10 / 1.75;   // pixels par mètre (l'homme debout mesure 1,75 m)
-    const hc = HORSES[(pose >> 4) % HORSES.length], hd = dark(hc, 0.35), hl = lite(hc, 0.18);
+    const hc = tenue === 'garde' ? '#2a2018' : tenue === 'aile' ? '#cfc8b8' : HORSES[(pose >> 4) % HORSES.length], hd = dark(hc, 0.35), hl = lite(hc, 0.18);
     const gait = pose & 3, ph = (pose >> 2) & 3, harness = kind === 'attelage', colonel = kind === 'colonel';
     const P = pen(g, m);   // ici en mètres
     // ombre : le cheval est long
@@ -309,7 +341,7 @@ export class UnitArt {
       } else {
         // tapis de selle aux couleurs du camp, bordé de blanc
         P.p(color, -0.5, -1.62, 0.35, -1.62, 0.45, -1.05, -0.6, -1.05); P.l(WHITE, 0.05, 0.45, -1.05, -0.6, -1.05);
-        this.rider(P, rc, 1, gait === 2, colonel);
+        this.rider(P, rc, 1, gait === 2, colonel, tenue, color, g, m);
       }
       g.restore();
     } else {
@@ -321,12 +353,13 @@ export class UnitArt {
       P.e(hc, 0, -1.25, 0.44, 0.52);
       if (back) { P.l(hd, 0.16, 0, -1.4, 0.05, -0.75); P.e(hl, -0.15, -1.45, 0.18, 0.2); }
       else { P.e(hc, 0, -1.62, 0.17, 0.4); P.e(hd, 0, -1.3, 0.12, 0.08); P.e(hl, -0.08, -1.75, 0.07, 0.18); }
-      if (!harness) { P.r(color, -0.48, -1.62, 0.96, 0.4); this.rider(P, rc, face, gait === 2, colonel); }
+      if (!harness) { P.r(color, -0.48, -1.62, 0.96, 0.4); this.rider(P, rc, face, gait === 2, colonel, tenue, color, g, m); }
       g.restore();
     }
   }
   // cavalier, en mètres (P à l'échelle du mètre) ; sabre sur l'épaule, ou levé à la charge
-  rider(P, color, face, charge, colonel) {
+  // tenue : une tenue propre (sa coiffure peinte par hat, à l'échelle de la tête du cavalier ; une lance ; les ailes) ; camp : sa couleur
+  rider(P, color, face, charge, colonel, tenue = '', camp = color, g = null, m = 1) {
     const prof = face === 1, back = face === 2, year = this.year;
     const coat = colonel ? dark(color, 0.1) : color;
     if (prof) {
@@ -348,7 +381,13 @@ export class UnitArt {
     }
     // casque à crinière (dragons), puis le colonel en bicorne ou en képi
     const hx = prof ? 0.04 : 0;
-    if (colonel) {
+    if (TENUE_HAT[tenue] && g) {
+      if (tenue === 'aile') for (const s of prof ? [-1] : [-1, 1]) P.l(WHITE, 0.09, s * 0.2, -2.2, s * 0.32 - (prof ? 0.1 : 0), -3.15);   // les ailes
+      if (['uhlan', 'aile', 'cosaque', 'guerrier'].includes(tenue)) { P.l(WOOD, 0.045, 0.3, -1.5, 0.42, -4.1); if (tenue === 'uhlan' || tenue === 'aile') P.p(camp, 0.42, -4.0, 0.8, -3.92, 0.42, -3.82); }
+      g.save(); g.translate(hx * m, (-2.62 + 9 * 0.15) * m);   // la tête du fantassin (−9 u) sur celle du cavalier ; 1 u = 0,15 m ici
+      this.hat(pen(g, 0.15 * m), TENUE_HAT[tenue], 0, prof, back, camp, 'cav', true);
+      g.restore();
+    } else if (colonel) {
       if (year < 1815) P.p(HAT, hx - 0.28, -2.68, hx - 0.12, -2.86, hx + 0.12, -2.86, hx + 0.28, -2.68);
       else P.r(HAT, hx - 0.13, -2.92, 0.26, 0.26);
     } else if (year < 1870) {
