@@ -925,6 +925,36 @@ py_const!(_PFX, {
 });
 py_const!(_BFX, dict!{}); // effets d'une combinaison de bâtiments (ne dépend que des emplacements) : calculés une fois ; clé : le tuple des (chaîne, niveau)
 
+/// Le quartier (vocabulaire du rendu : Quartiers.js) d'une chaîne de bâtiments ; web/js/hex/plateau.js : QUARTIER_DE (le même).
+pub fn quartier_de(chain: &str) -> &'static str {
+    match chain {
+        "marche" | "depot" | "douane" | "commerce" | "grenier" => "commerce",
+        "moulins" | "specialite" | "atelier" | "fonderie" => "industrie",
+        "caserne" | "haras" | "ecole_militaire" | "recrutement" => "camp",
+        "hospice" | "eglise" => "culte",
+        "universite" => "campus",
+        "quai" | "port" | "phare" => "port",
+        _ => "residentiel",
+    }
+}
+/// Les quartiers qui se répondent dans une même ville (façon Rome II) : (a, b, nom, description, effets).
+/// Un malus aussi : les fumées des manufactures près des églises.
+pub const VOISINAGES: [(&str, &str, &str, &str, &[(&str, f64)]); 6] = [
+    ("commerce", "port", "Négoce maritime", "Halles et quais : +0,1 commerce, +0,1 livres", &[("trade", 0.1), ("livres", 0.1)]),
+    ("industrie", "commerce", "Débouchés", "Les manufactures vendent sur place : +0,1 industrie", &[("industrie", 0.1)]),
+    ("camp", "industrie", "Arsenal", "Armes et canons fondus en ville : +0,1 instruction, +0,1 artillerie", &[("train", 0.1), ("art_train", 0.1)]),
+    ("culte", "campus", "Collège", "Clercs et maîtres : +0,05 recherche", &[("research", 0.05)]),
+    ("camp", "campus", "École de guerre", "Officiers instruits : +5 expérience", &[("xp", 5.0)]),
+    ("industrie", "culte", "Fumées", "Les manufactures près des églises : −0,03 ordre public", &[("stab", -0.03)]),
+];
+/// Les voisinages actifs pour des emplacements (tuple des (chaîne, niveau)) : nom, description, effets.
+pub fn voisinages(key: &Val) -> Vec<(&'static str, &'static str, Val)> {
+    let mut q = std::collections::BTreeSet::new();
+    for cl in key.iter() { let (c, l) = cl.pair(); if l > 0i64 { q.insert(quartier_de(&c.s())); } }
+    VOISINAGES.iter().filter(|v| q.contains(v.0) && q.contains(v.1))
+        .map(|v| { let fx = dict! {}; for (k, x) in v.4 { fx.set(*k, &Val::from(*x)); } (v.2, v.3, fx) }).collect()
+}
+
 /// Effets cumulés des bâtiments achevés de la place (dictionnaire partagé : ne pas le modifier).
 /// Python : `bfx(n)`.
 /// Rend le dict partagé de _BFX (ou _EMPTY).
@@ -946,6 +976,7 @@ pub fn bfx(n: &Val) -> Val {
                 _add(&tot, &levels.at(i - 1).at("fx"), 1.0);
             }
         }
+        for (_, _, fx) in voisinages(&key) { _add(&tot, &fx, 1.0); } // (SPEC-QUARTIERS.md : les quartiers qui se répondent)
         if _BFX().len() > 5000 {
             _BFX().clear();
         }
@@ -2197,6 +2228,9 @@ pub fn chains_view(g: &Game, n: &Val) -> Val {
                       "bat" => bat_de(g, nid, c, niveau)});
     }
     let d = dict! {"slots" => s.copy(), "slot_max" => slot_count(g, n), "chains" => l};
+    let key = Val::tuple(s.items().into_iter().map(|(c, l)| tup![c, l]).collect());
+    let v: Val = voisinages(&key).into_iter().map(|(nom, desc, _)| list![nom, desc]).collect();
+    if v.truthy() { d.set("voisinages", v); } // (absent tant qu'aucun : les références des vues ne bougent pas)
     if n.has("qcase") { d.set("qcase", n.at("qcase").copy()); } // (SPEC-QUARTIERS.md : les hexagones choisis ; absent tant qu'aucun ne l'est)
     d
 }
@@ -2263,7 +2297,21 @@ pub fn rules_payload() -> Val {
     );
     let tech_names = Val::dict_from(R::TECH().values().into_iter().map(|t| (t.at("id"), t.at("name"))).collect());
     dict! {
-        "slots" => SLOTS(), "paliers" => py::Val::list(PALIERS.iter().map(|p| list![p.0, p.1, p.2]).collect()), "size_k" => SIZE_K(), "chains" => chains, "order" => CHAIN_ORDER(), "spec_names" => spec_names,
+        "slots" => SLOTS(), "paliers" => py::Val::list(PALIERS.iter().map(|p| list![p.0, p.1, p.2]).collect()), "voisinages" => py::Val::list(VOISINAGES.iter().map(|v| list![v.0, v.1, v.2, v.3]).collect()), "size_k" => SIZE_K(), "chains" => chains, "order" => CHAIN_ORDER(), "spec_names" => spec_names,
         "policies" => policies, "policy_order" => POLICY_ORDER(), "tech_names" => tech_names
+    }
+}
+
+#[cfg(test)]
+mod tests_voisinages {
+    use super::*;
+    #[test]
+    fn commerce_et_port_se_repondent() {
+        let k = Val::tuple(vec![tup!["marche", 2], tup!["quai", 1], tup!["eglise", 0]]);
+        let v = voisinages(&k);
+        assert_eq!(v.iter().map(|x| x.0).collect::<Vec<_>>(), vec!["Négoce maritime"]); // (l'église pas encore bâtie : ni collège ni fumées)
+        let n = dict! {"slots" => dict! {"marche" => 1, "quai" => 1}};
+        let sans = dict! {"slots" => dict! {"marche" => 1}};
+        assert!(bfx(&n).get_or("trade", 0).f() > bfx(&sans).get_or("trade", 0).f() + 0.09);
     }
 }

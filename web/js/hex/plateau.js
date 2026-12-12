@@ -79,7 +79,7 @@ const NIV_VILLE = { capitale: 4, fort: 2, ville: 3, village: 1 };
 const MER = new Set(['port', 'chantier_naval', 'cale_seche', 'phare']);
 // (SPEC-QUARTIERS.md) le quartier de web_engine_3D (Quartiers.js) de chaque chaîne d'emplacement : une place est faite de quartiers
 export const QUARTIER_DE = { marche: 'commerce', depot: 'commerce', douane: 'commerce', moulins: 'industrie', specialite: 'industrie', atelier: 'industrie', fonderie: 'industrie',
-  caserne: 'camp', haras: 'camp', ecole_militaire: 'camp', hospice: 'culte', eglise: 'culte', universite: 'campus', quai: 'port', port: 'port', phare: 'port', plantation: 'residentiel' };
+  caserne: 'camp', haras: 'camp', ecole_militaire: 'camp', hospice: 'culte', eglise: 'culte', universite: 'campus', quai: 'port', port: 'port', phare: 'port', plantation: 'residentiel', commerce: 'commerce', grenier: 'commerce', recrutement: 'camp' }; // (le même que quartier_de de cities.rs)
 export const PALIERS_PLACE = [[0, 'Bourg', 1], [5000, 'Ville', 3], [20000, 'Grande ville', 5], [60000, 'Capitale', 7]]; // (repli : les règles les donnent, rules.cities.paliers)
 const VIG = 128;      // côté des vignettes des bâtiments (px de l'image), pour le panneau de la place
 // les terrains de web_engine (carte-moteur.js : 0 mer, 1 haut-fond, 2 lac, 3 sable, 4 plaine, 5 colline, 6 montagne) en
