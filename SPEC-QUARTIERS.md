@@ -21,8 +21,9 @@
 - **Rendu** (`hex/plateau.js`) : une place est faite de quartiers du moteur : centre-ville au niveau de son palier (fort pour une place
   forte), ses autres hexagones en quartiers résidentiels, et de près ses emplacements, chacun le quartier de sa chaîne (`QUARTIER_DE`) à
   son niveau (chantier, ruine après un incendie) ; port tourné vers l'eau, manufactures au fil de l'eau près d'une rivière.
-- **Graphismes** (`outils/maj-graphismes.sh`) : le moteur suit main ; la couche `src/anciens` que le jeu emploie reste celle du commit
-  noté dans `VERSION.json` (`anciens`) : web_engine_3D l'a remplacée par `src/rendu`, d'une autre interface.
+- **Graphismes** (`outils/maj-graphismes.sh`) : le moteur et la couche du jeu suivent main de web_engine_3D. La couche (scène,
+  plateau, modèles, vie, quartiers, marine : `brancher(moteur)`) y vit dans `src/conquete/` (12/12/2026, d'après l'ancien
+  `src/anciens`) ; `src/rendu` n'est pas pour le jeu : il possède son propre Engine, créé à l'import.
 
 - **Placement** : un nouveau quartier se pose sur l'hexagone que choisit le joueur (les libres autour de la place s'allument, un port
   sur l'eau) ; le serveur le garde (`n['qcase']`, `slot_build_en`, `case` de la commande `slot_build`), le rendu l'y remet.
@@ -33,7 +34,8 @@
   (négoce maritime, débouchés, arsenal, collège, école de guerre ; un malus : les fumées) ; le panneau les montre, et chaque choix
   de bâtiment dit lequel il ouvrirait.
 
+- **Batailles** : de près, la scène de la stratégie en figurines 3D (`hex/combat3d.js`) ; remparts 3D et brèche (SPEC-BATAILLE.md).
+
 ## Reste à faire
 
-2. Passer `plateau.js` (et `armees.js`, `marine.js`) à `src/rendu`, puis la carte de France en hexagones.
-3. Batailles et sièges en hexagones (nouvelle maquette).
+Rien de prévu. (Carte de France : non, décision du 12/12/2026 — l'Aquitaine seule, rendue par web_engine_3D.)

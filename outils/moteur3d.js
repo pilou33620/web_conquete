@@ -3,18 +3,18 @@
 // importe du moteur (hex/plateau.js), sous les noms qu'il emploie.
 export * as THREE from 'three';
 export * from './engine/index.js';
-// les modules de web_engine qui tournent sur la grille du moteur (src/anciens/)
-export * as S from './anciens/scene.js';
-export * as P from './anciens/plateau.js';
-export * as M from './anciens/modeles.js';
-export * as V from './anciens/vie.js';
-export * as W from './anciens/monde.js';
-export * as Q from './anciens/quartiers.js';
-export * as MO from './anciens/modernes.js';
-export * as A from './anciens/animations.js';
-export * as T from './anciens/toon.js';
-export * as Mar from './anciens/marine.js';
-export * as Ag from './anciens/agents.js';
+// la couche du jeu, sur la grille du moteur (src/conquete/ de web_engine_3D)
+export * as S from './conquete/scene.js';
+export * as P from './conquete/plateau.js';
+export * as M from './conquete/modeles.js';
+export * as V from './conquete/vie.js';
+export * as W from './conquete/monde.js';
+export * as Q from './conquete/quartiers.js';
+export * as MO from './conquete/modernes.js';
+export * as A from './conquete/animations.js';
+export * as T from './conquete/toon.js';
+export * as Mar from './conquete/marine.js';
+export * as Ag from './conquete/agents.js';
 // les quartiers (Quartiers.js : QUARTIERS, ETATS, ROT_EAU) et la carte de France en hexagones (france/carte.js)
 export * as QU from './engine/Quartiers.js';
 export * as FR from './france/carte.js';
