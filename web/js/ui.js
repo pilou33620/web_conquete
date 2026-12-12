@@ -1,5 +1,7 @@
 import { ICON, speedIcon, coat } from './icons.js';
 import { esc, clamp } from './battle/formes.js';
+import { QUARTIER_DE, PALIERS_PLACE } from './hex/plateau.js';
+const QUARTIER_NOM = { commerce: 'Quartier marchand', industrie: 'Manufactures', camp: 'Quartier militaire', culte: 'Quartier religieux', campus: 'Quartier universitaire', port: 'Port', residentiel: 'Quartier résidentiel' };
 import { fmtMen, unitCls, toursTxt, partTour, TOUR_DAYS } from './map.js';
 import { Tuto } from './tuto.js';
 import { UnitArt } from './battle/unites.js';
@@ -641,6 +643,13 @@ export class UI {
   onTap(e) {
     if (!this.st) { this.onStartTap && this.onStartTap(e); return; }
     this.hideBubble();
+    if (this.placement) {   // (SPEC-QUARTIERS.md) le mode « placer un quartier » : un hexagone en vert, sinon on annule
+      const { node, chain, ks } = this.placement, k = this.map.plateau?.hexEn(e.x, e.y);
+      this.placement = null; this.map.plateau?.surligner([]);
+      if (ks.includes(k)) this.cmd({ cmd: 'slot_build', node, chain, case: k }).then(r => { if (r.ok) { this.slotSel = null; this.renderPanel(true); } });
+      else this.toast('Placement annulé.');
+      return;
+    }
     if (this.diplo.tap(e)) return;   // (P10 : la place d'une clause « région », touchée sur la carte)
     if (this.flottes.tap(e)) return;   // (SPEC-EMPIRE, P2 : ordre de flotte visé, ou la mer touchée avec une flotte choisie)
     if (this.targeting) {
@@ -960,7 +969,12 @@ export class UI {
         break;
       }
       case 'rail-build': this.cmd({ cmd: 'rail_build', node: sel.id, section: d.v }).then(r => { if (r.ok) this.renderPanel(true); }); break;
-      case 'slot-build': this.cmd({ cmd: 'slot_build', node: sel.id, chain: d.v }).then(r => { if (r.ok) { this.slotSel = null; this.renderPanel(true); } }); break;
+      case 'slot-build': {
+        // (SPEC-QUARTIERS.md) un nouveau quartier : le joueur choisit son hexagone sur la carte (plateau 3D de près) ; une amélioration, tout de suite
+        const P = this.map.plateau, ks = !(d.v in (this.st.nodes[sel.id].slots || {})) && P?.candidats(sel.id, d.v);
+        if (ks?.length) { this.placement = { node: sel.id, chain: d.v, ks }; P.surligner(ks); this.toast('Touchez un hexagone en vert pour y bâtir le quartier (ailleurs : annuler).'); break; }
+        this.cmd({ cmd: 'slot_build', node: sel.id, chain: d.v }).then(r => { if (r.ok) { this.slotSel = null; this.renderPanel(true); } }); break;
+      }
       case 'slot-open': {   // depuis une arme refusée faute de bâtiment : l'emplacement de cette chaîne, sinon le premier libre
         const ns = this.st.nodes[sel.id], ks = Object.keys(ns.slots || {}), i = ks.indexOf(d.v);
         if (i < 0 && ks.length >= ns.slot_max) { this.toast(ns.chains?.find(c => c.id === d.v)?.raison || 'Plus d’emplacement libre.', 'bad'); break; }
@@ -1436,15 +1450,18 @@ export class UI {
     const sl = Object.entries(ns.slots), sn = ns.slot_max, n = Math.max(sn, sl.length);
     const vue = k => ns.chains.find(c => c.id === k);
     const cur = this.slotSel && this.slotSel.node === id && this.slotSel.i < n ? this.slotSel.i : null;
-    let h = `<div class="section-t">Emplacements <span class="muted small">(${sl.length} / ${sn})</span></div><div class="slots">`;
+    // (SPEC-QUARTIERS.md) façon Rome II : le palier de la ville, ses quartiers, et ceux qu'elle débloquera en grandissant
+    const pal = C.paliers || PALIERS_PLACE, pop = ns.pop ?? 0, ici = pal.filter(x => pop >= x[0]).pop() || pal[0];
+    let h = `<div class="section-t">Quartiers <span class="muted small">(${sl.length} / ${sn}) · ${esc(ici[1])}</span></div><div class="slots">`;
     for (let i = 0; i < n; i++) {
       const s = sl[i], on = cur === i ? ' on' : '';
       if (!s) { h += `<button class="slot empty${on}" data-act="slot" data-v="${i}" aria-label="Emplacement libre : bâtir"><span class="si">+</span><span>Bâtir…</span></button>`; continue; }
       const [k, lvl] = s, ch = C.chains[k], c = vue(k);
       const work = lvl === 0 || queue.some(q => q.kind === 'slot' && q.what === k);
-      h += `<button class="slot${on}${i >= sn ? ' over' : ''}" data-act="slot" data-v="${i}" title="${esc(ch.name)}">${this.slotVig(k, lvl ? c?.bat : null)}<span>${esc(this.slotName(gn, k, lvl || 1))}</span>
+      h += `<button class="slot${on}${i >= sn ? ' over' : ''}" data-act="slot" data-v="${i}" title="${esc(ch.name)} · ${esc(QUARTIER_NOM[QUARTIER_DE[k]] || 'Quartier')}">${this.slotVig(k, lvl ? c?.bat : null)}<span>${esc(this.slotName(gn, k, lvl || 1))}</span>
         <span class="niv">${lvl ? `${lvl} / ${ch.levels.length}` : ''}</span>${work ? '<span class="sw">en chantier</span>' : ''}</button>`;
     }
+    for (let i = n; i < pal[pal.length - 1][2]; i++) { const p = pal.find(x => x[2] > i); h += `<div class="slot locked" title="Débloqué à ${p[0].toLocaleString('fr-FR')} habitants"><span class="si">🔒</span><span>${esc(p[1])}</span><span class="niv">${p[0].toLocaleString('fr-FR')} hab.</span></div>`; }
     h += '</div>';
     if (sl.length > sn) h += `<div class="muted small" style="margin-top:4px">Plus de bâtiments que d’emplacements (ville réduite) : rien n’est détruit, mais on ne peut plus en bâtir de nouveaux.</div>`;
     if (cur != null) {

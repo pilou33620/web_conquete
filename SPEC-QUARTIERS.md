@@ -24,9 +24,13 @@
 - **Graphismes** (`outils/maj-graphismes.sh`) : le moteur suit main ; la couche `src/anciens` que le jeu emploie reste celle du commit
   noté dans `VERSION.json` (`anciens`) : web_engine_3D l'a remplacée par `src/rendu`, d'une autre interface.
 
+- **Placement** : un nouveau quartier se pose sur l'hexagone que choisit le joueur (les libres autour de la place s'allument, un port
+  sur l'eau) ; le serveur le garde (`n['qcase']`, `slot_build_en`, `case` de la commande `slot_build`), le rendu l'y remet.
+- **Panneau de ville** façon Rome II : « Quartiers (n / max) · palier », le nom du quartier de chaque chaîne, et les emplacements
+  verrouillés avec la population qui les débloque.
+
 ## Reste à faire
 
-1. Types de quartiers propres au jeu (chaînes regroupées en quartiers, effets repris de `src/ville`), placement choisi par le joueur
-   (mode placement de la maquette), panneau de ville façon Rome II.
+1. Effets des quartiers repris de `src/ville` (voisinage, bonus d'adjacence) : les chaînes gardent pour l'instant leurs effets.
 2. Passer `plateau.js` (et `armees.js`, `marine.js`) à `src/rendu`, puis la carte de France en hexagones.
 3. Batailles et sièges en hexagones (nouvelle maquette).

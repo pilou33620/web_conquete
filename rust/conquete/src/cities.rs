@@ -753,6 +753,18 @@ pub fn check(g: &Game, code: &str, n: &Val, chain: &str) -> (Option<i64>, Option
     (Some(lvl), None)
 }
 
+/// (SPEC-QUARTIERS.md) Bâtit un quartier sur l'hexagone choisi par le joueur (case : son indice sur la grille des hexagones du rendu,
+/// gardé dans n['qcase'] pour que le quartier y reste ; le serveur ne fait que le garder : le rendu ne propose que des hexagones libres).
+pub fn slot_build_en(g: &mut Game, code: &str, nid: i64, chain: &str, case: &Val) -> (bool, String) {
+    let r = slot_build(g, code, nid, chain);
+    if r.0 && case.is_int() {
+        let n = g.nodes.at(nid);
+        if !n.has("qcase") { n.set("qcase", dict! {}); }
+        n.at("qcase").set(chain, case.i());
+    }
+    r
+}
+
 /// Python : `slot_build(g, code, nid, chain)`.
 // game/cities.py, lignes 237 à 259
 pub fn slot_build(g: &mut Game, code: &str, nid: i64, chain: &str) -> (bool, String) {
@@ -841,6 +853,7 @@ pub fn demolish(g: &mut Game, code: &str, nid: i64, chain: &str) -> (bool, Strin
         return (false, "La place est assiégée.".to_string());
     }
     let lvl = s.pop(chain).i();
+    if n.has("qcase") { n.at("qcase").pop(chain); } // (SPEC-QUARTIERS.md : l'hexagone choisi est libéré)
     let q: Val = n.at("queue").iter().filter(|q| !(q.at_is("kind", "slot") && q.at_is("what", &chain))).collect();
     n.set("queue", q);
     _milice(&n, chain, lvl, 0);
@@ -2183,7 +2196,9 @@ pub fn chains_view(g: &Game, n: &Val) -> Val {
                       "possible" => why.is_none(), "raison" => Val::from(why), "cout" => cout, "tours" => tours,
                       "bat" => bat_de(g, nid, c, niveau)});
     }
-    dict! {"slots" => s.copy(), "slot_max" => slot_count(g, n), "chains" => l}
+    let d = dict! {"slots" => s.copy(), "slot_max" => slot_count(g, n), "chains" => l};
+    if n.has("qcase") { d.set("qcase", n.at("qcase").copy()); } // (SPEC-QUARTIERS.md : les hexagones choisis ; absent tant qu'aucun ne l'est)
+    d
 }
 
 /// Ce que le joueur voit de ses propres places : emplacements, politique, effets d'événements.

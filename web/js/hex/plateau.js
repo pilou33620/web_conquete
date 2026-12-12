@@ -78,9 +78,9 @@ const NIV_VILLE = { capitale: 4, fort: 2, ville: 3, village: 1 };
 // (SPEC-EMPIRE, module 4) les bâtiments des emplacements qui se posent au bord de l'eau (le moteur les tourne vers elle)
 const MER = new Set(['port', 'chantier_naval', 'cale_seche', 'phare']);
 // (SPEC-QUARTIERS.md) le quartier de web_engine_3D (Quartiers.js) de chaque chaîne d'emplacement : une place est faite de quartiers
-const QUARTIER_DE = { marche: 'commerce', depot: 'commerce', douane: 'commerce', moulins: 'industrie', specialite: 'industrie', atelier: 'industrie', fonderie: 'industrie',
+export const QUARTIER_DE = { marche: 'commerce', depot: 'commerce', douane: 'commerce', moulins: 'industrie', specialite: 'industrie', atelier: 'industrie', fonderie: 'industrie',
   caserne: 'camp', haras: 'camp', ecole_militaire: 'camp', hospice: 'culte', eglise: 'culte', universite: 'campus', quai: 'port', port: 'port', phare: 'port', plantation: 'residentiel' };
-const PALIERS_PLACE = [[0, 'Bourg', 1], [5000, 'Ville', 3], [20000, 'Grande ville', 5], [60000, 'Capitale', 7]]; // (repli : les règles les donnent, rules.cities.paliers)
+export const PALIERS_PLACE = [[0, 'Bourg', 1], [5000, 'Ville', 3], [20000, 'Grande ville', 5], [60000, 'Capitale', 7]]; // (repli : les règles les donnent, rules.cities.paliers)
 const VIG = 128;      // côté des vignettes des bâtiments (px de l'image), pour le panneau de la place
 // les terrains de web_engine (carte-moteur.js : 0 mer, 1 haut-fond, 2 lac, 3 sable, 4 plaine, 5 colline, 6 montagne) en
 // hauteur du dessus des piliers du moteur (la mer à 0 ; la pleine mer au plus profond : la même teinte que l'eau hors de la fenêtre)
@@ -207,16 +207,36 @@ export class Plateau {
         const bat = !q ? c.bat : c.id === 'plantation' || !c.niveau ? c.bat : niv[c.id]?.levels?.[q.lvl - 1]?.bat || c.bat;
         if (bat && (q || c.niveau > 0)) bats.push([bat, q ? Math.round(20 * (1 - q.left / (q.total || 1))) / 20 : null, c.id, c.niveau]);
       }
-      const mer = b => MER.has(b[0]) || QUARTIER_DE[b[2]] === 'port';
-      bats.sort((a, b) => mer(b) - mer(a));
+      const mer = b => MER.has(b[0]) || QUARTIER_DE[b[2]] === 'port', choisi = b => ns.qcase?.[b[2]];
+      bats.sort((a, b) => (choisi(b) != null) - (choisi(a) != null) || mer(b) - mer(a));   // (les hexagones choisis par le joueur d'abord : ils restent les leurs)
       const libres = p.autour.filter(([k]) => !pris.has(k));
       for (const b of bats) {
-        const [bat, av, chaine, niveau] = b, j = mer(b) ? Math.max(0, libres.findIndex(([, eau]) => eau >= 0)) : 0, h = libres.splice(j, 1)[0];
+        const ic = libres.findIndex(([k]) => k === choisi(b)), [bat, av, chaine, niveau] = b, j = ic >= 0 ? ic : mer(b) ? Math.max(0, libres.findIndex(([, eau]) => eau >= 0)) : 0, h = libres.splice(j, 1)[0];
         if (!h) break;
         pris.add(h[0]); out.push([id, h[0], bat, mer(b) ? h[1] : -1, av, chaine, niveau]);
       }
     }
     return out;
+  }
+
+  // (SPEC-QUARTIERS.md) le mode « placer un quartier » : les hexagones libres autour de la place (le port : ceux qui touchent l'eau)
+  candidats(id, chaine) {
+    const p = this.N?.places.get(id); if (!p?.autour) return [];
+    const pris = new Set(this.emp?.map(x => x[1]) || []), port = QUARTIER_DE[chaine] === 'port';
+    return p.autour.filter(([k, eau]) => !pris.has(k) && (!port || eau >= 0)).map(([k]) => k);
+  }
+  /** L'hexagone (indice de la grille entière) sous un point de la carte, en km. */
+  hexEn(x, y) { return this.N ? indexEn(this.N.g, x, y) : -1; }
+  /** Allume les hexagones ks (vides : éteint). */
+  surligner(ks = []) {
+    if (this.surb) { e.scene.remove(this.surb); this.surb = null; }
+    if (ks.length && e.grid) {
+      const T = X.THREE, geo = new T.CircleGeometry(0.86, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6), mat = new T.MeshBasicMaterial({ color: new T.Color(0.5, 2.2, 1), transparent: true, opacity: 0.45, depthWrite: false });
+      this.surb = new T.Group();
+      for (const k of ks) { const c = e.grid.cells[this.local(k)]; if (!c) continue; const m = new T.Mesh(geo, mat); m.position.set(c.x, Math.max(c.h, 0) + 0.12, c.z); m.renderOrder = 20; this.surb.add(m); }
+      e.scene.add(this.surb);
+    }
+    this.sale = true;
   }
 
   // ---------------------------------------------------------------- la fenêtre bâtie par le moteur

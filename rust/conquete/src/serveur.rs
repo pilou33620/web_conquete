@@ -388,7 +388,7 @@ impl App {
             // villes : emplacements et politique (game/cities.py)
             "slot_build" => {
                 let nid = Self::_node(g, &body.at("node"))?;
-                CT::slot_build(g, p, nid, &st(body.get("chain")))
+                CT::slot_build_en(g, p, nid, &st(body.get("chain")), &body.get("case"))
             }
             "slot_demolish" => {
                 let nid = Self::_node(g, &body.at("node"))?;
