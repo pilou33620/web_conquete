@@ -18,3 +18,5 @@ export * as Ag from './anciens/agents.js';
 // les quartiers (Quartiers.js : QUARTIERS, ETATS, ROT_EAU) et la carte de France en hexagones (france/carte.js)
 export * as QU from './engine/Quartiers.js';
 export * as FR from './france/carte.js';
+// le kit de figurines du moteur (Empire.js : figurine, cavalierF, piece, tenue, style) : les batailles de près (hex/combat3d.js)
+export { KIT } from './engine/Empire.js';

@@ -2,6 +2,10 @@
 
 État : **moteur fait le 16/11/2026** (lot 1) ; l'ancien champ de bataille tactique est supprimé depuis le 17/11/2026
 (dernière section). La page (animation sur l'hexagone, fenêtres) est le lot 2 : elle se lit sur le contrat plus bas.
+**12/12/2026** : de près sur le plateau, la scène est jouée en figurines 3D du moteur (`web/js/hex/combat3d.js`, d'après la maquette
+`bataille.html` de web_engine_3D) ; `carte/combat.js` garde le déroulé et la peint en 2D de loin. Les places fortifiées ont leurs
+remparts 3D (`plateau.majMurs` : `Anciens.remparts`, palissade à bastions selon `ns.f`) et, battues au canon (`ns.sg.dmg` ≥ 0,5),
+leur brèche face à l'assiégeant.
 
 ## Décision du joueur
 
