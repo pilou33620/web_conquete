@@ -596,10 +596,16 @@ pub fn slots(n: &Val) -> Val {
     s
 }
 
-/// Python : `slot_count(g, n)`.
-// game/cities.py, lignes 177 à 178
+/// Les paliers de population (SPEC-QUARTIERS.md, façon Rome II) : (population minimale, nom, quartiers autour du centre-ville).
+/// Bourg 2 cases (centre compris), ville 4, grande ville 6, capitale 8 : une place gagne des quartiers en grandissant.
+pub const PALIERS: [(f64, &str, i64); 4] = [(0.0, "Bourg", 1), (5000.0, "Ville", 3), (20000.0, "Grande ville", 5), (60000.0, "Capitale", 7)];
+/// Le palier d'une population.
+pub fn palier(pop: f64) -> (f64, &'static str, i64) { *PALIERS.iter().filter(|p| pop >= p.0).last().unwrap_or(&PALIERS[0]) }
+/// Le nombre d'emplacements (de quartiers autour du centre-ville) d'une place : selon son palier de population (SPEC-QUARTIERS.md).
+/// (Avant : selon le type de la place, SLOTS, plus un par agrandissement ; un agrandissement fait toujours grandir la population.)
 pub fn slot_count(g: &Game, n: &Val) -> i64 {
-    SLOTS().ati(g.geo.nodes.at(n.at("id")).at("type")) + n.get_or("dev", 0).i()
+    let pop = if n.has("pop") { n.atf("pop") } else { g.geo.nodes.at(n.at("id")).atf("pop0") * (1.0 + 0.25 * n.get_or("dev", 0).f()) };
+    palier(pop).2
 }
 
 /// Nom d'un niveau (1 à 3) ; les ateliers de spécialité changent de nom selon la ville.
@@ -747,6 +753,18 @@ pub fn check(g: &Game, code: &str, n: &Val, chain: &str) -> (Option<i64>, Option
     (Some(lvl), None)
 }
 
+/// (SPEC-QUARTIERS.md) Bâtit un quartier sur l'hexagone choisi par le joueur (case : son indice sur la grille des hexagones du rendu,
+/// gardé dans n['qcase'] pour que le quartier y reste ; le serveur ne fait que le garder : le rendu ne propose que des hexagones libres).
+pub fn slot_build_en(g: &mut Game, code: &str, nid: i64, chain: &str, case: &Val) -> (bool, String) {
+    let r = slot_build(g, code, nid, chain);
+    if r.0 && case.is_int() {
+        let n = g.nodes.at(nid);
+        if !n.has("qcase") { n.set("qcase", dict! {}); }
+        n.at("qcase").set(chain, case.i());
+    }
+    r
+}
+
 /// Python : `slot_build(g, code, nid, chain)`.
 // game/cities.py, lignes 237 à 259
 pub fn slot_build(g: &mut Game, code: &str, nid: i64, chain: &str) -> (bool, String) {
@@ -835,6 +853,7 @@ pub fn demolish(g: &mut Game, code: &str, nid: i64, chain: &str) -> (bool, Strin
         return (false, "La place est assiégée.".to_string());
     }
     let lvl = s.pop(chain).i();
+    if n.has("qcase") { n.at("qcase").pop(chain); } // (SPEC-QUARTIERS.md : l'hexagone choisi est libéré)
     let q: Val = n.at("queue").iter().filter(|q| !(q.at_is("kind", "slot") && q.at_is("what", &chain))).collect();
     n.set("queue", q);
     _milice(&n, chain, lvl, 0);
@@ -2177,7 +2196,9 @@ pub fn chains_view(g: &Game, n: &Val) -> Val {
                       "possible" => why.is_none(), "raison" => Val::from(why), "cout" => cout, "tours" => tours,
                       "bat" => bat_de(g, nid, c, niveau)});
     }
-    dict! {"slots" => s.copy(), "slot_max" => slot_count(g, n), "chains" => l}
+    let d = dict! {"slots" => s.copy(), "slot_max" => slot_count(g, n), "chains" => l};
+    if n.has("qcase") { d.set("qcase", n.at("qcase").copy()); } // (SPEC-QUARTIERS.md : les hexagones choisis ; absent tant qu'aucun ne l'est)
+    d
 }
 
 /// Ce que le joueur voit de ses propres places : emplacements, politique, effets d'événements.
@@ -2242,7 +2263,7 @@ pub fn rules_payload() -> Val {
     );
     let tech_names = Val::dict_from(R::TECH().values().into_iter().map(|t| (t.at("id"), t.at("name"))).collect());
     dict! {
-        "slots" => SLOTS(), "size_k" => SIZE_K(), "chains" => chains, "order" => CHAIN_ORDER(), "spec_names" => spec_names,
+        "slots" => SLOTS(), "paliers" => py::Val::list(PALIERS.iter().map(|p| list![p.0, p.1, p.2]).collect()), "size_k" => SIZE_K(), "chains" => chains, "order" => CHAIN_ORDER(), "spec_names" => spec_names,
         "policies" => policies, "policy_order" => POLICY_ORDER(), "tech_names" => tech_names
     }
 }

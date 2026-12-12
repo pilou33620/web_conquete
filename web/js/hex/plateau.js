@@ -67,8 +67,6 @@ const RANG = { capitale: 0, fort: 1, ville: 2, village: 3 };
 const SAISON = { hiver: 0, printemps: 1, 'été': 2, ete: 2, automne: 3 };
 // seuls les bâtiments qui ont un sens vus de haut sur la carte de campagne (on n'y bâtit pas une ville pièce à pièce) :
 // grande ville, petite ville, village, fort, et dans les campagnes des fermes et des moulins
-const COEUR = { capitale: 'immeuble', ville: 'maison', village: 'cabane', fort: 'citadelle' };
-const QUARTIERS = ['maison_pierre'];
 const FERMES = 0.06, MOULINS = 0.02;   // part des hexagones cultivés qui portent une ferme, un moulin
 const epoqueDe = an => an < 1750 ? 'ancien' : an < 1789 ? 'lumieres' : an < 1816 ? 'empire' : 'industrie';
 // l'heure du jeu (carte/ambiance.js) en heure du moteur (Ambiance : lumière, ciel, fenêtres, lueurs)
@@ -79,6 +77,10 @@ const NEUTRE = '#8d8a7a';
 const NIV_VILLE = { capitale: 4, fort: 2, ville: 3, village: 1 };
 // (SPEC-EMPIRE, module 4) les bâtiments des emplacements qui se posent au bord de l'eau (le moteur les tourne vers elle)
 const MER = new Set(['port', 'chantier_naval', 'cale_seche', 'phare']);
+// (SPEC-QUARTIERS.md) le quartier de web_engine_3D (Quartiers.js) de chaque chaîne d'emplacement : une place est faite de quartiers
+export const QUARTIER_DE = { marche: 'commerce', depot: 'commerce', douane: 'commerce', moulins: 'industrie', specialite: 'industrie', atelier: 'industrie', fonderie: 'industrie',
+  caserne: 'camp', haras: 'camp', ecole_militaire: 'camp', hospice: 'culte', eglise: 'culte', universite: 'campus', quai: 'port', port: 'port', phare: 'port', plantation: 'residentiel' };
+export const PALIERS_PLACE = [[0, 'Bourg', 1], [5000, 'Ville', 3], [20000, 'Grande ville', 5], [60000, 'Capitale', 7]]; // (repli : les règles les donnent, rules.cities.paliers)
 const VIG = 128;      // côté des vignettes des bâtiments (px de l'image), pour le panneau de la place
 // les terrains de web_engine (carte-moteur.js : 0 mer, 1 haut-fond, 2 lac, 3 sable, 4 plaine, 5 colline, 6 montagne) en
 // hauteur du dessus des piliers du moteur (la mer à 0 ; la pleine mer au plus profond : la même teinte que l'eau hors de la fenêtre)
@@ -203,17 +205,38 @@ export class Plateau {
         const q = ns.q?.find(e => e.kind === 'slot' && e.what === c.id);
         // (la clé du niveau en chantier : celle des règles ; la plantation a la denrée de la place, déjà dans c.bat)
         const bat = !q ? c.bat : c.id === 'plantation' || !c.niveau ? c.bat : niv[c.id]?.levels?.[q.lvl - 1]?.bat || c.bat;
-        if (bat && (q || c.niveau > 0)) bats.push([bat, q ? Math.round(20 * (1 - q.left / (q.total || 1))) / 20 : null]);
+        if (bat && (q || c.niveau > 0)) bats.push([bat, q ? Math.round(20 * (1 - q.left / (q.total || 1))) / 20 : null, c.id, c.niveau]);
       }
-      bats.sort((a, b) => MER.has(b[0]) - MER.has(a[0]));
+      const mer = b => MER.has(b[0]) || QUARTIER_DE[b[2]] === 'port', choisi = b => ns.qcase?.[b[2]];
+      bats.sort((a, b) => (choisi(b) != null) - (choisi(a) != null) || mer(b) - mer(a));   // (les hexagones choisis par le joueur d'abord : ils restent les leurs)
       const libres = p.autour.filter(([k]) => !pris.has(k));
-      for (const [bat, av] of bats) {
-        const j = MER.has(bat) ? Math.max(0, libres.findIndex(([, eau]) => eau >= 0)) : 0, h = libres.splice(j, 1)[0];
+      for (const b of bats) {
+        const ic = libres.findIndex(([k]) => k === choisi(b)), [bat, av, chaine, niveau] = b, j = ic >= 0 ? ic : mer(b) ? Math.max(0, libres.findIndex(([, eau]) => eau >= 0)) : 0, h = libres.splice(j, 1)[0];
         if (!h) break;
-        pris.add(h[0]); out.push([id, h[0], bat, MER.has(bat) ? h[1] : -1, av]);
+        pris.add(h[0]); out.push([id, h[0], bat, mer(b) ? h[1] : -1, av, chaine, niveau]);
       }
     }
     return out;
+  }
+
+  // (SPEC-QUARTIERS.md) le mode « placer un quartier » : les hexagones libres autour de la place (le port : ceux qui touchent l'eau)
+  candidats(id, chaine) {
+    const p = this.N?.places.get(id); if (!p?.autour) return [];
+    const pris = new Set(this.emp?.map(x => x[1]) || []), port = QUARTIER_DE[chaine] === 'port';
+    return p.autour.filter(([k, eau]) => !pris.has(k) && (!port || eau >= 0)).map(([k]) => k);
+  }
+  /** L'hexagone (indice de la grille entière) sous un point de la carte, en km. */
+  hexEn(x, y) { return this.N ? indexEn(this.N.g, x, y) : -1; }
+  /** Allume les hexagones ks (vides : éteint). */
+  surligner(ks = []) {
+    if (this.surb) { e.scene.remove(this.surb); this.surb = null; }
+    if (ks.length && e.grid) {
+      const T = X.THREE, geo = new T.CircleGeometry(0.86, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6), mat = new T.MeshBasicMaterial({ color: new T.Color(0.5, 2.2, 1), transparent: true, opacity: 0.45, depthWrite: false });
+      this.surb = new T.Group();
+      for (const k of ks) { const c = e.grid.cells[this.local(k)]; if (!c) continue; const m = new T.Mesh(geo, mat); m.position.set(c.x, Math.max(c.h, 0) + 0.12, c.z); m.renderOrder = 20; this.surb.add(m); }
+      e.scene.add(this.surb);
+    }
+    this.sale = true;
   }
 
   // ---------------------------------------------------------------- la fenêtre bâtie par le moteur
@@ -314,31 +337,40 @@ export class Plateau {
       if (B.add(cell, ruine ? type : X.teinter(e, type, couleur), { animate: false, variant: cle === 'hotel' ? 4 : undefined, rng: () => hache(i, 3, 11) }))
         bats.push({ id: 5e5 + i, cle, case: i, reste: ruine ? 1 : 0, face: 0, proprio: -1, ...b });
     };
+    // (SPEC-QUARTIERS.md) une place est faite de quartiers (Quartiers.js de web_engine_3D) : son centre-ville (le fort d'une place forte),
+    // au niveau de son palier de population, les autres hexagones de la ville en quartiers résidentiels ; de près, ses emplacements autour
+    const paliers = this.mp.rules?.cities?.paliers || PALIERS_PLACE, ETATS = X.QU.ETATS;
+    const quartier = (i, qid, etat, rot = 0) => {
+      const cell = grid.cells[i], type = `${epoque}_q_${qid}`;
+      if (!cell || !X.CATALOG[type]) return false;
+      if (cell.h < 0) cell.h = 0.14;   // (une place au bord de l'eau : jamais sous les flots)
+      return !!B.add(cell, type, { animate: false, force: true, variant: ETATS.indexOf(etat), rot });
+    };
     for (const [id, p] of N.places) {
-      const ns = this.lieux.get(id)?.ns, couleur = this.colors[ns?.o] || neutre, ruine = ns?.lv?.[0] === 'incendie';
-      p.hex.forEach((k, j) => { const i = this.local(k); if (i >= 0) poser(i, j === 0 ? COEUR[p.n.type] || 'maison' : QUARTIERS[(j - 1) % QUARTIERS.length], couleur, ruine && j === 0, { id: id * 8 + j, ville: id, proprio: camp(ns?.o) }); });
+      const ns = this.lieux.get(id)?.ns, ruine = ns?.lv?.[0] === 'incendie', pop = ns?.pop ?? p.n.pop0 ?? 0;
+      const niv = Math.min(3, paliers.filter(x => pop >= x[0]).length);
+      p.hex.forEach((k, j) => { const i = this.local(k); if (i >= 0) quartier(i, j ? 'residentiel' : p.n.type === 'fort' ? 'fort' : 'centre', ruine && !j ? 'ruine' : 'niveau' + (j ? Math.max(1, niv - 1) : niv)); });
     }
     for (const [k, cle] of N.campagne) { const i = this.local(k); if (i >= 0) poser(i, cle, neutre); }
     // (SPEC-EMPIRE, module 4) les bâtiments des emplacements ; un chantier : le bâtiment monté jusqu'à son avancement sous ses
     // échafaudages, ouvriers au travail (maillageEnChantier de web_engine), gardé tant que son avancement ne change pas
     this.emp = this.emplacements(); this.sigEmp = this.emp.map(x => x[1]).join();
-    const chantiers = new Map();
-    for (const [id, k, cle, eau, av] of this.emp) {
-      const i = this.local(k); if (i < 0) continue;
-      const ns = this.lieux.get(id)?.ns, couleur = this.colors[ns?.o] || neutre;
-      if (av == null) { poser(i, cle, couleur, ns?.lv?.[0] === 'incendie', { ville: id, proprio: camp(ns?.o) }); continue; }
-      const cell = grid.cells[i], c = `${k}|${cle}|${couleur}|${epoque}|${this.saison}|${this.neige}|${av}`;
-      let m = this.chantiers.get(c);
-      const neuf = !m;
-      if (neuf) { m = X.A.maillageEnChantier({ cle, couleur, epoque, saison: this.saison, neige: this.neige, av }); this.habitants.add(m.groupe); }
-      // (le modèle a l'eau du côté +x : tourné vers l'hexagone d'eau voisin)
-      const [x, z] = this.centre(N, k), [ex, ez] = eau >= 0 ? this.centre(N, eau) : [x + 1, z];
-      m.groupe.position.set(cell.x, X.P.dessus(i), cell.z); m.groupe.rotation.y = Math.atan2(z - ez, ex - x);
-      if (neuf) X.MO.animer(m);   // (après la pose : animer relève la place de ses fumées)
-      cell.reserve = true; chantiers.set(c, m);
+    // un emplacement : le quartier de sa chaîne, à son niveau (chantier : le quartier en chantier ; incendie : en ruine) ; le port tourné
+    // vers l'eau, les manufactures au fil de l'eau quand une rivière borde l'hexagone (canal d'amenée tourné vers elle, ROT_EAU)
+    const vers = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
+    for (const [id, k, cle, eau, av, chaine, niveau] of this.emp) {
+      const i = this.local(k), cell = grid.cells[i]; if (i < 0 || !cell) continue;
+      const ns = this.lieux.get(id)?.ns, etat = av != null ? 'chantier' : ns?.lv?.[0] === 'incendie' ? 'ruine' : 'niveau' + Math.max(1, Math.min(3, niveau || 1));
+      let qid = QUARTIER_DE[chaine] || 'residentiel', rot = 0;
+      const w = eau >= 0 && grid.cells[this.local(eau)]; if (w) rot = vers(cell, w);
+      if (qid === 'industrie') {
+        const r = N.g.voisins(N.g.liste[k]).find(v => N.riviere[v.i]), ri = r ? this.local(r.i) : -1;
+        if (ri >= 0 && X.CATALOG[`${epoque}_q_industrie_eau`]) { qid = 'industrie_eau'; rot = vers(cell, grid.cells[ri]) - X.QU.ROT_EAU; }
+      }
+      quartier(i, qid, etat, rot);
     }
-    for (const [c, m] of this.chantiers) if (!chantiers.has(c)) X.T.jeter(m.groupe);
-    this.chantiers = chantiers;
+    for (const [, m] of this.chantiers) X.T.jeter(m.groupe);   // (les anciens chantiers dessinés à part : un quartier en chantier les remplace)
+    this.chantiers = new Map();
     // de près : les champs (parcellaire de web_engine), les chemins et leurs ponts ; pas d'arbres sur les chemins
     const pres = !N.leger && this.q.decor, routes = new Set();
     if (pres) for (const [a, b] of this.chemins) { grid.cells[a].road = grid.cells[b].road = true; routes.add(a); routes.add(b); }
@@ -516,7 +548,7 @@ export class Plateau {
     // les systèmes du moteur (météo, lumière, bâtiments et leur vie, particules, oiseaux…), puis les modules de web_engine
     e.time += dt; X.U.uTime.value = e.time;
     for (const s of e.systems) s.update?.(dt, e.time, dt);
-    e.ambient.birds.visible &&= e.rig.dist > 12;   // (les oiseaux du moteur, faits pour sa caméra en perspective, sont énormes de tout près ; restent ceux de faune.js)
+    if (e.ambient.birds) e.ambient.birds.visible &&= e.rig.dist > 12;   // (les oiseaux du moteur, faits pour sa caméra en perspective, sont énormes de tout près ; restent ceux de faune.js)
     if (this.neige) X.U.uSnow.value = Math.max(X.U.uSnow.value, this.neige);   // (la neige au sol du jeu, même sans flocons)
     X.V.majClimat(); X.S.image(dt, e.time);
     e.scene.fog.near = 1e5; e.scene.fog.far = 2e5;   // (pas de brume de distance en vue de dessus : la brume de vallée reste)
