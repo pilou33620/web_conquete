@@ -21,6 +21,7 @@ import { AMB, meteoEn } from '../carte/ambiance.js';
 import { Marine } from './marine.js';
 import { PALIERS, Regulateur } from './qualite.js';
 import { ArmeesPlateau } from './armees.js';
+import { Combat3D } from './combat3d.js';
 
 export { K, C };
 
@@ -55,6 +56,7 @@ if (PAGE && document.getElementById('map')) try {
   e.lights = e.add(new X.LightPools(e));
   e.ambient = e.add(new X.Ambient(e));
   e.liaisons = e.add(new X.Liaisons(e));
+  e.anciens = e.add(new X.Anciens(e));   // (les remparts des places : Anciens.remparts, leur brèche au siège)
   e.buildings.setPlotStyle('herbe');   // (bâtiments posés sur l'herbe, sans dalle : époques passées)
   e.scene.add(X.S.scene); X.S.prendreCamera(cam);
   e.post.build();   // (le post-traitement avec la caméra du jeu)
@@ -108,6 +110,7 @@ export class Plateau {
     this.liseres = null;
     this.marine = new Marine(this, X.Mar);                 // (SPEC-EMPIRE, P2 : flottes, blocus, comptoirs, balises)
     this.armees = new ArmeesPlateau(this, { S: X.S, M: X.M, P: X.P });   // les armées de près, en figurines (hex/armees.js)
+    this.combat3d = new Combat3D(this, X, e);   // les batailles de près, en figurines (hex/combat3d.js)
     // (qualité : le niveau choisi (?qualite=, menu) ou deviné ; en automatique, le régulateur baisse les paliers de qualite.js
     // quand les images se suivent trop lentement, et les remonte)
     let reglage = null;
@@ -374,12 +377,38 @@ export class Plateau {
     // de près : les champs (parcellaire de web_engine), les chemins et leurs ponts ; pas d'arbres sur les chemins
     const pres = !N.leger && this.q.decor, routes = new Set();
     if (pres) for (const [a, b] of this.chemins) { grid.cells[a].road = grid.cells[b].road = true; routes.add(a); routes.add(b); }
+    this.majMurs(epoque);
     const bati = [...B.items.keys(), ...grid.cells.filter(c => c.reserve).map(c => c.i)];
     this.champs = new Set(X.P.majChamps(pres ? { bati, routes: [...routes], saison: this.saison, neige: this.neige } : null));
     X.P.majRoutes(pres ? this.chemins : []);   // (et leurs ponts, leurs arbres d'alignement)
     this.vegetation();
     this.majVie(pres && this.q.vie ? bats : [], epoque);
     this.sale = true;
+  }
+  // (SPEC-QUARTIERS.md) les remparts de chaque place fortifiée (ns.f : 1 palissade … 4 bastions) autour de tous ses hexagones, quartiers
+  // compris ; assiégée et battue au canon (ns.sg.dmg ≥ 0,5), le pan qui fait face à l'assiégeant tombe : la brèche
+  majMurs(epoque) {
+    const A = e.anciens, grid = e.grid, N = this.N, f = this.fen, mp = this.mp; A.clear(); A.etat = { villes: [] };
+    X.KIT.style(epoque);
+    const parPlace = new Map();
+    for (const [id, k] of this.emp || []) { if (!parPlace.has(id)) parPlace.set(id, []); parPlace.get(id).push(k); }
+    for (const [id, p] of N.places) {
+      const ns = this.lieux.get(id)?.ns, niv = Math.min(4, ns?.f || 0); if (!niv) continue;
+      const cells = [...p.hex, ...(parPlace.get(id) || [])].map(k => this.local(k)).filter(i => i >= 0).map(i => grid.cells[i]).filter(Boolean);
+      if (!cells.length) continue;
+      const S = new Set(cells), sg = ns.sg; let breches = null;
+      if (sg && !sg.bl && !sg.occ && sg.dmg >= 0.5) {
+        const d = [...(mp.disp?.values() || [])].find(d => d.a?.st === 'siege' && Math.hypot(d.x - p.n.x, d.y - p.n.y) < 12);
+        const bx = d ? d.x / f.u - f.ox : cells[0].x, bz = d ? d.y / f.u - f.oz : cells[0].z + 50;   // (sans armée en vue : le pan du sud)
+        let best = null, dm = Infinity;
+        for (const c of cells) c.n.forEach((v, i) => {
+          if (v && S.has(v)) return; const [ax, az] = X.CORNERS[i], [cx, cz] = X.CORNERS[(i + 1) % 6], mx = c.x + (ax + cx) / 2, mz = c.z + (az + cz) / 2, dd = Math.hypot(mx - bx, mz - bz);
+          if (dd < dm) { dm = dd; best = c.i * 6 + i; }
+        });
+        if (best != null) breches = new Set([best]);
+      }
+      A.remparts(cells[0], niv, cells, breches);
+    }
   }
   // la vie de web_engine (vie.js : passants des places, voyageurs et charrettes des routes, troupeaux et bergers, faune des
   // lisières, travaux des champs selon la saison, barques des rivières, bateaux, fenêtres la nuit) et, tout près du regard, la
@@ -538,6 +567,7 @@ export class Plateau {
       e.ambiance.setHour(this.h0 + dh * th * th * (3 - 2 * th)); this.sale = true;
     }
     if (this.armees.maj(cam)) this.sale = true;   // (les armées de près : posées, tournées, en marche)
+    if (this.combat3d.maj(this.armees.pres)) this.sale = true;   // (une bataille en cours de près : elle s'anime)
     if (!this.sale && now - this.tRendu < pas) return false;
     // (qualité automatique : seulement quand le plateau est dessiné à chaque image, animations permises)
     if (anim && !this.manuel && this.tRendu) { const p = this.regul.noter(now, now - this.tRendu); if (p !== this.palier) this.appliquer(p); }

@@ -410,7 +410,9 @@ export class Combat {
     if (z >= 5.5) this.traces(ctx, st, z);
     if (z < 5.5) return;   // (de loin : le signe de la bataille, map.js)
     const ze = clamp(z, Z_MIN, Z_MAX), k = UK * ze, q = z / ze;
+    const en3d = mp.plateau?.combat3d?.actif;   // (de près sur le plateau : hex/combat3d.js montre les scènes en figurines ; ici, seulement leur déroulé)
     for (const S of this.scenes.values()) {
+      if (en3d) { if (S.figs.length) this.avancer(S, dt, t, true); continue; }
       const [sx, sy] = mp.toScreen(S.x, S.y), marge = 80 * k + (S.place || 0) * z;
       const vue = sx > -marge && sy > -marge && sx < mp.vw + marge && sy < mp.vh + marge;
       if (!S.figs.length || Math.abs(S.q - q) > 0.01) this.former(S, q);
