@@ -526,7 +526,14 @@ export class Plateau {
   // moteur web_engine_3D ; à y ajouter si on le veut sur le plateau
   paysage() {}
   // pas d'enceinte dessinée par le moteur sur la carte : les sièges se posent autour du rayon de la place
-  murDe() { return null; }
+  // l'enceinte d'une place fortifiée, pour combat.js (la garnison sur le rempart) : centre et rayon, en unités du plateau, autour de
+  // tous ses hexagones (quartiers compris), comme les remparts 3D de majMurs
+  murDe(l) {
+    if (!(l.ns?.f > 0) || !this.N) return null;
+    const pts = [...l.hex, ...(this.emp || []).filter(e => e[0] === l.n.id).map(e => { const [x, z] = this.centre(this.N, e[1]); return { x: x * 10, z: z * 10 }; })];
+    const x = pts.reduce((a, p) => a + p.x, 0) / pts.length, z = pts.reduce((a, p) => a + p.z, 0) / pts.length;
+    return { x, z, rad: Math.max(...pts.map(p => Math.hypot(p.x - x, p.z - z))) + 8.7 };   // (8,7 : du centre d'un hexagone au milieu de son côté)
+  }
   // rayon de la place sur le plateau, en km (les étiquettes, les camps et les tranchées se posent au-delà)
   rayon(n) {
     const l = this.lieux.get(n.id);
