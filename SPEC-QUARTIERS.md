@@ -29,8 +29,11 @@
 - **Panneau de ville** façon Rome II : « Quartiers (n / max) · palier », le nom du quartier de chaque chaîne, et les emplacements
   verrouillés avec la population qui les débloque.
 
+- **Voisinages** façon Rome II (`VOISINAGES` de cities.rs, dans `bfx`) : deux quartiers d'une même ville qui se répondent
+  (négoce maritime, débouchés, arsenal, collège, école de guerre ; un malus : les fumées) ; le panneau les montre, et chaque choix
+  de bâtiment dit lequel il ouvrirait.
+
 ## Reste à faire
 
-1. Effets des quartiers repris de `src/ville` (voisinage, bonus d'adjacence) : les chaînes gardent pour l'instant leurs effets.
 2. Passer `plateau.js` (et `armees.js`, `marine.js`) à `src/rendu`, puis la carte de France en hexagones.
 3. Batailles et sièges en hexagones (nouvelle maquette).

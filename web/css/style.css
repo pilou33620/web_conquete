@@ -761,3 +761,7 @@ body.modal-diplo #proposals { display: none; }   /* (P10 : elles sont dans la fe
 .pol-cand .pol-portrait, .pol-cand .pol-vide { width: 48px; height: 48px; }
 .pol-resume { margin: 2px 0; }
 @media (max-width: 760px) { .pol-classes { grid-template-columns: 1fr; } }
+.voisins { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.voisins .chip { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: rgba(90, 192, 112, 0.18); color: #9fe0a8; cursor: help; }
+.voisins .chip.malus { background: rgba(224, 120, 48, 0.2); color: #f0b080; }
+.slot-opt small.bonus { color: #8fd89a; }

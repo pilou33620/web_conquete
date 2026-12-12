@@ -1438,8 +1438,11 @@ export class UI {
     const L = this.rules.cities.chains[c.id].levels[Math.min(c.niveau, c.max - 1)], cost = c.cout || {};
     const ok = c.possible && !qFull && !ns.sg && this.canPay(cost);
     const why = c.raison || (qFull ? 'File de production pleine' : ns.sg ? 'Place assiégée' : !this.canPay(cost) ? 'Ressources insuffisantes' : '');
+    // (les voisinages que ce quartier ouvrirait, avec ceux déjà bâtis)
+    const qs = new Set(Object.keys(ns.slots || {}).map(k => QUARTIER_DE[k] || 'residentiel')), q = QUARTIER_DE[c.id] || 'residentiel', deja = new Set((ns.voisinages || []).map(v => v[0]));
+    const neufs = qs.has(q) ? [] : (this.rules.cities.voisinages || []).filter(([a, b, nom]) => !deja.has(nom) && ((a === q && qs.has(b)) || (b === q && qs.has(a))));
     return `<button class="btn slot-opt${on ? ' on' : ''}" data-act="slot-build" data-v="${c.id}" ${ok ? '' : 'disabled'}>${bat ? this.slotVig(c.id, bat) : ''}<span><b>${esc(label)}</b>
-      <small>${this.costHtml(cost)}, ${partTour(c.tours * TOUR_DAYS)}</small><small>${esc(this.slotFx(gn, L))}</small>${why ? `<small class="why">${esc(why)}</small>` : ''}</span></button>`;
+      <small>${this.costHtml(cost)}, ${partTour(c.tours * TOUR_DAYS)}</small><small>${esc(this.slotFx(gn, L))}</small>${neufs.map(v => `<small class="${/−/.test(v[3]) ? 'why' : 'bonus'}">${/−/.test(v[3]) ? '⚠' : '✦'} ${esc(v[2])} : ${esc(v[3])}</small>`).join('')}${why ? `<small class="why">${esc(why)}</small>` : ''}</span></button>`;
   }
 
   // les emplacements comme dans Empire (SPEC-EMPIRE, module 4) : slot_max cases, libres (« Bâtir… ») ou occupées (niveau,
@@ -1463,6 +1466,7 @@ export class UI {
     }
     for (let i = n; i < pal[pal.length - 1][2]; i++) { const p = pal.find(x => x[2] > i); h += `<div class="slot locked" title="Débloqué à ${p[0].toLocaleString('fr-FR')} habitants"><span class="si">🔒</span><span>${esc(p[1])}</span><span class="niv">${p[0].toLocaleString('fr-FR')} hab.</span></div>`; }
     h += '</div>';
+    if (ns.voisinages?.length) h += `<div class="voisins">${ns.voisinages.map(([nom, d]) => `<span class="chip${/−/.test(d) ? ' malus' : ''}" title="${esc(d)}">${/−/.test(d) ? '⚠' : '✦'} ${esc(nom)}</span>`).join('')}</div>`; // (les quartiers qui se répondent : cities.rs, VOISINAGES)
     if (sl.length > sn) h += `<div class="muted small" style="margin-top:4px">Plus de bâtiments que d’emplacements (ville réduite) : rien n’est détruit, mais on ne peut plus en bâtir de nouveaux.</div>`;
     if (cur != null) {
       h += '<div class="slot-box">';
