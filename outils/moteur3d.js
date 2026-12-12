@@ -15,3 +15,6 @@ export * as A from './anciens/animations.js';
 export * as T from './anciens/toon.js';
 export * as Mar from './anciens/marine.js';
 export * as Ag from './anciens/agents.js';
+// les quartiers (Quartiers.js : QUARTIERS, ETATS, ROT_EAU) et la carte de France en hexagones (france/carte.js)
+export * as QU from './engine/Quartiers.js';
+export * as FR from './france/carte.js';

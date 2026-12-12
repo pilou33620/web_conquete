@@ -596,10 +596,16 @@ pub fn slots(n: &Val) -> Val {
     s
 }
 
-/// Python : `slot_count(g, n)`.
-// game/cities.py, lignes 177 à 178
+/// Les paliers de population (SPEC-QUARTIERS.md, façon Rome II) : (population minimale, nom, quartiers autour du centre-ville).
+/// Bourg 2 cases (centre compris), ville 4, grande ville 6, capitale 8 : une place gagne des quartiers en grandissant.
+pub const PALIERS: [(f64, &str, i64); 4] = [(0.0, "Bourg", 1), (5000.0, "Ville", 3), (20000.0, "Grande ville", 5), (60000.0, "Capitale", 7)];
+/// Le palier d'une population.
+pub fn palier(pop: f64) -> (f64, &'static str, i64) { *PALIERS.iter().filter(|p| pop >= p.0).last().unwrap_or(&PALIERS[0]) }
+/// Le nombre d'emplacements (de quartiers autour du centre-ville) d'une place : selon son palier de population (SPEC-QUARTIERS.md).
+/// (Avant : selon le type de la place, SLOTS, plus un par agrandissement ; un agrandissement fait toujours grandir la population.)
 pub fn slot_count(g: &Game, n: &Val) -> i64 {
-    SLOTS().ati(g.geo.nodes.at(n.at("id")).at("type")) + n.get_or("dev", 0).i()
+    let pop = if n.has("pop") { n.atf("pop") } else { g.geo.nodes.at(n.at("id")).atf("pop0") * (1.0 + 0.25 * n.get_or("dev", 0).f()) };
+    palier(pop).2
 }
 
 /// Nom d'un niveau (1 à 3) ; les ateliers de spécialité changent de nom selon la ville.
@@ -2242,7 +2248,7 @@ pub fn rules_payload() -> Val {
     );
     let tech_names = Val::dict_from(R::TECH().values().into_iter().map(|t| (t.at("id"), t.at("name"))).collect());
     dict! {
-        "slots" => SLOTS(), "size_k" => SIZE_K(), "chains" => chains, "order" => CHAIN_ORDER(), "spec_names" => spec_names,
+        "slots" => SLOTS(), "paliers" => py::Val::list(PALIERS.iter().map(|p| list![p.0, p.1, p.2]).collect()), "size_k" => SIZE_K(), "chains" => chains, "order" => CHAIN_ORDER(), "spec_names" => spec_names,
         "policies" => policies, "policy_order" => POLICY_ORDER(), "tech_names" => tech_names
     }
 }

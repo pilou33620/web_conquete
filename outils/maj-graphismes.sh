@@ -9,10 +9,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DEST=web/graphismes
 DEPOT=https://github.com/pilou33620/web_engine_3D.git
+# (SPEC-QUARTIERS.md) le moteur (src/engine : quartiers, cartes…) suit main ; la couche de web_engine que le jeu emploie (src/anciens)
+# reste celle de ce commit : web_engine_3D l'a depuis remplacée par src/rendu, d'une autre interface. À reporter quand plateau.js passera à src/rendu.
+ANCIENS=5a12bcee9203a0cc42ecbc75db3bd888ff4b300c
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 git clone -q "$DEPOT" "$TMP/moteur"
 batir() {   # $1 : commit ; $2 : dossier de sortie
   git -C "$TMP/moteur" checkout -q "$1"
+  git -C "$TMP/moteur" checkout -q "$ANCIENS" -- src/anciens
   (cd "$TMP/moteur" && npm ci --silent --no-audit --no-fund >/dev/null)
   cp outils/moteur3d.js "$TMP/moteur/src/conquete.js"
   mkdir -p "$2"
@@ -27,6 +31,6 @@ if [ "${1:-}" = "--verifier" ]; then
 else
   batir "${1:-main}" "$DEST"
   COMMIT=$(git -C "$TMP/moteur" rev-parse HEAD)
-  printf '{\n  "commit": "%s",\n  "depot": "https://github.com/pilou33620/web_engine_3D"\n}\n' "$COMMIT" > "$DEST/VERSION.json"
+  printf '{\n  "commit": "%s",\n  "anciens": "%s",\n  "depot": "https://github.com/pilou33620/web_engine_3D"\n}\n' "$COMMIT" "$ANCIENS" > "$DEST/VERSION.json"
   echo "$DEST/moteur3d.js : web_engine_3D $COMMIT"
 fi

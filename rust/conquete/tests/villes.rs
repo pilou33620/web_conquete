@@ -353,6 +353,8 @@ fn parties() {
     let geo = geo();
     let r = reference();
     let mut sautees = 0;
+    // `CONQUETE_REFAIRE_VILLES=1 cargo test --release -p conquete --test villes parties` : réécrit les résultats attendus (changement de règle voulu)
+    let refaire = std::env::var_os("CONQUETE_REFAIRE_VILLES").is_some();
     for (i, jeu) in r.at("jeux").iter().enumerate() {
         let cas = jeu.at("cas");
         let mut g = partie(&geo, &cas);
@@ -373,10 +375,11 @@ fn parties() {
                     Err(p) => panic::resume_unwind(p),
                 }
             };
-            pareil(&format!("partie {i}, opération {j} {op:?}"), &res, attendu);
+            if refaire { jeu.at("vu").set(j as i64, json::loads(&json::dumps_compact(&res)).unwrap()); } else { pareil(&format!("partie {i}, opération {j} {op:?}"), &res, attendu); }
         }
     }
     eprintln!("{sautees} fin(s) de partie sautée(s)");
+    if refaire { std::fs::write(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/references/villes.json"), json::dumps_compact(&r)).unwrap(); }
 }
 
 /// Refait les résultats attendus des parties (`jeux[*].vu`) qui diffèrent, avec le moteur Rust, quand une règle change
