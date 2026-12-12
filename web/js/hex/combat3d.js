@@ -5,7 +5,7 @@
 // De loin (ou sans plateau), combat.js peint la scène en 2D comme avant.
 
 const H = 3.2;    // taille des figurines (KIT, k) : plus grandes que dans les quartiers, qu'on les lise
-const PAS_SC = 1.25;   // les distances de la scène (unités de combat.js) agrandies en 3D, que les lignes tiennent sur leur hexagone
+const PAS_SC = 1;      // (les distances de la scène telles quelles : la garnison tombe juste sur le rempart 3D, plateau.murDe)
 
 export class Combat3D {
   // pl : le plateau ; X : le moteur (moteur3d.js)
