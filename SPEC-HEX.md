@@ -22,7 +22,7 @@ brume…), particules (fumées), oiseaux et lucioles, post-traitement (occlusion
 bibliothèque web_engine (section suivante, gardée pour l'histoire).
 
 - **Paquet** : `outils/maj-graphismes.sh` clone web_engine_3D et regroupe son moteur (`src/engine`), ses modules de
-  web_engine portés sur sa grille (`src/anciens` : bâtiments d'époque, armées, marine) et three.js en un seul module,
+  web_engine portés sur sa grille (`src/conquete` de web_engine_3D : bâtiments d'époque, armées, marine) et three.js en un seul module,
   `web/graphismes/moteur3d.js` (point d'entrée : `outils/moteur3d.js`), sans étape de construction pour le joueur ; la CI le
   rebâtit au commit de `VERSION.json` et le compare (`--verifier`), le lundi `graphismes.yml` propose la mise à jour.
   **Les graphismes se modifient dans web_engine_3D, jamais dans `web/graphismes/`.**
