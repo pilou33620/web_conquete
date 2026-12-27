@@ -40,7 +40,8 @@ fn geo() -> Rc<GeoMap> {
 
 #[test]
 fn textes_et_cumuls() {
-    let r = reference().at("pur");
+    let tout = reference();
+    let r = tout.at("pur");
     let e = r.at("entrees");
     let n: Val = e.at("nombres").iter().map(|x| Val::from(CT::_n(x.f()))).collect();
     pareil("_n", &n, &r.at("n"));
@@ -73,6 +74,12 @@ fn textes_et_cumuls() {
         }
     }
     rp.set("order", rp.at("order").iter().filter(|k| connues.has(k)).collect::<Val>());
+    // `CONQUETE_REFAIRE_VILLES=1 cargo test --release -p conquete --test villes textes_et_cumuls` : réécrit les règles attendues (changement voulu)
+    if std::env::var_os("CONQUETE_REFAIRE_VILLES").is_some() {
+        r.set("rules", rp);
+        std::fs::write(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/references/villes.json"), json::dumps_compact(&tout)).unwrap();
+        return;
+    }
     pareil("rules_payload", &rp, &r.at("rules"));
     pareil("_PFX", &CT::_PFX(), &r.at("pfx"));
     for (i, c) in r.at("bfx").iter().enumerate() {
