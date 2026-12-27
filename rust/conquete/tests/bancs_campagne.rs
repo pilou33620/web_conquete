@@ -736,20 +736,14 @@ fn ralliement_negocie_au_tour_suivant() {
 }
 
 #[test]
-fn espion_rapport_au_tour_suivant_valable_deux_tours() {
-    // `g.rng.random = lambda: 0.0` (la mission réussit à coup sûr) : ici, le hasard de la partie est remplacé par un
-    // hasard dont le premier tirage est presque nul (le seul tirage de update_spies, celui de la réussite)
+fn rapport_d_espion_valable_deux_tours() {
     let mut g = partie();
     let p = g.player.clone();
     let nid = g.nodes.iter().find(|n| n.at("owner") == "24").unwrap().ati("id");
-    g.factions.at(&p).at("res").set("livres", 1e5);
-    assert!(g.spy(&p, nid, &Val::from("espionner")).0);
-    let s = g.spies.at(-1);
-    assert_eq!(ds(&g, s.atf("done")), "1er avril 1790");
+    let minuit = TT::deadline(&g, 1, &[]);
     TT::go(&mut g);
-    g.t = s.atf("done") + 1e-9; // le dernier pas du tour des IA, qui franchit minuit
-    g.rng = (0..).map(Random::new).find(|r| r.clone().random() < 1e-3).unwrap();
-    g.update_spies();
+    g.t = minuit + 1e-9; // le dernier pas du tour des IA, qui franchit minuit
+    g.rapport_espion(&p, nid);
     assert_eq!(ds(&g, g.factions.at(&p).at("intel").atf(nid.to_string())), "1er juin 1790", "avril et mai");
 }
 

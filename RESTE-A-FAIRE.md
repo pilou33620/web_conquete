@@ -6,12 +6,6 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
 
 **27/12/2026** : l'écran de départ ne propose plus que la France et le Monde, avec les règles de quartiers (`SPEC-QUARTIERS.md`).
 
-## 1. À finir en premier
-
-- **Retirer l'ancien espion du moteur** (commande `spy`, `g.spies`, `rules.spy`, `spy_tours`, `ns.spy` lu par `map.js`) :
-  la page des agents (P8, finie et jouée au clic le 27/12/2026) l'a remplacé, son bouton a disparu. Les références
-  d'essai (`tests/references/`) seront à refaire.
-
 ## 2. Équilibre (outil sur le PC du joueur)
 
 - Lancer `lancer-equilibre.cmd` (Windows) ou `./lancer-equilibre.sh` sur un PC puissant (série par défaut : 9 cartes ×

@@ -30,14 +30,13 @@ fn _round_v(v: &Val, n: i32) -> Val {
 }
 
 py_const!(SAVE_KEYS, list!["player", "difficulty", "seed", "t", "uid", "seq", "events", "proposals", "armies", "battles", "over",
-             "flood_until", "market", "weather", "factions", "nodes", "_ai_clock", "spies", "scenario", "start_ord",
+             "flood_until", "market", "weather", "factions", "nodes", "_ai_clock", "scenario", "start_ord",
              "era_id", "pending_ev", "ev_done", "tour", "rails", "sites"]);
 
 /// `DEFAULTS[k]()` : la valeur (neuve à chaque appel) d'une clé de SAVE_KEYS absente d'une ancienne sauvegarde.
-/// (En Python, un dict de fabriques : `dict(spies=list, scenario=lambda: '1790', …)`. KeyError pour une autre clé.)
+/// (En Python, un dict de fabriques : `dict(scenario=lambda: '1790', …)`. KeyError pour une autre clé.)
 pub fn DEFAULTS(k: &str) -> Val {
     match k {
-        "spies" => list![],
         "scenario" => Val::from("1790"),
         "start_ord" => Val::from(Date::new(1790, 3, 4).toordinal()),
         "era_id" => Val::None,
@@ -60,7 +59,7 @@ pub fn to_dict(g: &mut Game) -> Val {
         "player" => &g.player, "difficulty" => &g.difficulty, "seed" => g.seed, "t" => g.t, "uid" => g.uid, "seq" => g.seq,
         "events" => &g.events, "proposals" => &g.proposals, "armies" => &g.armies, "battles" => &g.battles, "over" => &g.over,
         "flood_until" => g.flood_until, "market" => &g.market, "weather" => &g.weather, "factions" => &g.factions,
-        "nodes" => &g.nodes, "_ai_clock" => &g._ai_clock, "spies" => &g.spies, "scenario" => &g.scenario,
+        "nodes" => &g.nodes, "_ai_clock" => &g._ai_clock, "scenario" => &g.scenario,
         "start_ord" => g.start_ord, "era_id" => &g.era_id, "pending_ev" => &g.pending_ev, "ev_done" => &g.ev_done,
         "tour" => &g.tour, "rails" => &g.rails, "sites" => &g.sites
     };
@@ -246,7 +245,6 @@ pub fn from_dict(geo: Rc<GeoMap>, d: &Val) -> Result<Game, String> {
     g.factions = v("factions");
     g.nodes = v("nodes");
     g._ai_clock = v("_ai_clock");
-    g.spies = v("spies");
     g.scenario = v("scenario").string();
     g.start_ord = v("start_ord").i();
     g.era_id = v("era_id");
@@ -392,11 +390,11 @@ pub fn rules_payload_carte(geo: i64) -> Val {
             .collect(),
     );
     let lbl = |d: Val, k: &str| Val::dict_from(d.items().into_iter().map(|(c, v)| (c, v.at(k))).collect());
-    let (spy, cities) = (R::SPY(), CT::rules_payload());
+    let cities = CT::rules_payload();
     if matches!(geo, crate::geo::VERSION_FRANCE | crate::geo::VERSION_MONDE) {
         cities.set("paliers", QU::PALIERS.iter().map(|p| list![p.0, p.1, p.2]).collect::<Val>());
     }
-    let (spy, cities) = if theatre.is_some() {
+    if theatre.is_some() {
         // (un théâtre : les distances des règles se comptent en cases, de 5 km, 3 en France ; le texte montré suit la carte)
         // (et une capitale n'est pas un chef-lieu : Vauban)
         let km_case = if geo == crate::geo::VERSION_FRANCE { 3.0 } else { 5.0 };
@@ -405,8 +403,6 @@ pub fn rules_payload_carte(geo: i64) -> Val {
             km(&t, "desc");
         }
         km(&build.at("depot"), "desc");
-        let spy = spy.deepcopy();
-        km(&spy.at("espionner"), "desc");
         for c in cities.at("chains").values() {
             km(&c, "desc");
             for l in c.at("levels").iter() {
@@ -414,10 +410,7 @@ pub fn rules_payload_carte(geo: i64) -> Val {
                 km(&l, "txtj");
             }
         }
-        (spy, cities)
-    } else {
-        (spy, cities)
-    };
+    }
     dict! {
         "factions" => camps, "units" => R::UNITS(), "unit_order" => R::UNIT_ORDER(), "techs" => techs, "fort" => fort,
         "scenarios" => scen, "scenario_order" => R::SCENARIOS().keys(), "eras" => if theatre.is_some() { R::ERAS_EUROPE() } else { R::ERAS() }, "unit_year" => R::UNIT_YEAR(),
@@ -429,8 +422,8 @@ pub fn rules_payload_carte(geo: i64) -> Val {
         "difficulty" => lbl(R::DIFFICULTY(), "label"), "neutral_color" => R::NEUTRAL_COLOR,
         "seasons" => R::SEASON_LABEL(), "traits" => R::GENERAL_TRAITS(), "ranks" => R::GENERAL_RANKS(),
         "talents" => R::GENERAL_TALENTS(), "rancon" => R::GENERAL_RANCON(), "formations" => R::FORMATIONS(),
-        "formation_speed" => R::FORMATION_SPEED(), "phases" => R::PHASES(), "spy" => spy,
-        "spy_tours" => R::SPY_INTEL_TOURS, "tax_labels" => R::TAX_LABELS(),
+        "formation_speed" => R::FORMATION_SPEED(), "phases" => R::PHASES(),
+        "tax_labels" => R::TAX_LABELS(),
         "water" => dict! {"speed" => R::WATER_SPEED, "sea" => R::SEA_SPEED, "embark" => R::EMBARK_DAYS,
                           "quai" => R::QUAI_LIVRES, "blockade" => R::BLOCKADE_K},
         "cities" => cities,
@@ -811,10 +804,6 @@ pub fn player_state(g: &mut Game, since: i64) -> Val {
             d.set("m", py::round(n.atf("milice")));
             d.set("gm", py::round(py::sum_v(n.at("garrison").iter().map(|r| r.at("n"))).f()));
         }
-        let spy = g.spies.iter().find(|s| s.at("by") == p.as_str() && s.at("node") == nid);
-        if let Some(spy) = spy {
-            d.set("spy", dict! {"kind" => spy.at("kind"), "tn" => TT::tours_left(g, spy.atf("done"))});
-        }
         if n.get_or("deg", 0) >= 0.01 {
             d.set("dg", _round_v(&n.at("deg"), 2)); // dégâts de la ville (ruines visibles sur la carte, production réduite)
             if owner == p {
@@ -1071,8 +1060,6 @@ pub fn player_state(g: &mut Game, since: i64) -> Val {
         "unit_costs" => Val::dict_from(R::UNITS().keys().into_iter().map(|u| { let c = g.unit_cost(&p, u.s()); (u, c) }).collect()),
         "unit_days" => Val::dict_from(R::UNITS().keys().into_iter().map(|u| { let d = py::round_n(g.unit_days(&p, u.s()), 1); (u, Val::from(d)) }).collect()),
         "floor" => me.get_or("_floor", dict! {}), "tax" => me.get_or("tax", 0.5), "order" => _order(g, &p),
-        "spies" => g.spies.iter().filter(|s| s.at_is("by", &p))
-            .map(|s| dict! {"node" => s.at("node"), "kind" => s.at("kind"), "tn" => TT::tours_left(g, s.atf("done"))}).collect::<Val>(),
         "has_port" => has_port, "famine" => me.getb("famine"), "banqueroute" => me.getb("banqueroute"),
         "stats" => Val::dict_from(me.at("stats").items().into_iter().map(|(k, v)| (k, Val::from(py::int_v(&v)))).collect()),
         "mods" => rd(&me.at("mods"), 3),

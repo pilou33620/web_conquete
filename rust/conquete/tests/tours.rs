@@ -82,7 +82,6 @@ fn assembler(geo: &Rc<GeoMap>, s: &Val) -> Game {
     g.factions = v("factions");
     g.nodes = v("nodes");
     g._ai_clock = v("_ai_clock");
-    g.spies = v("spies");
     g.scenario = v("scenario").string();
     g.start_ord = v("start_ord").i();
     g.era_id = v("era_id");
