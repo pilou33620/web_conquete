@@ -188,3 +188,27 @@ fn armee_battue_chez_elle_s_enferme() {
     g.t += 31.0;
     assert!(!g.behind_walls(&d, &s), "un mois plus tard, elle peut ressortir");
 }
+
+/// La capitale tombe : l'offre de paix du vaincu, sans objet, disparaît, et l'annonce dit la vraie trêve.
+#[test]
+fn capitale_prise_traite_sans_offre_perimee() {
+    let mut g = partie();
+    let voisine = g.geo.nodes.iter().find(|n| g.nodes.at(n.at("id")).at("owner") == "neutre").unwrap().ati("id");
+    let mut reste = 8;
+    for n in g.nodes.iter() {
+        if reste > 0 && n.at_is("owner", "neutre") && n.at("id") != voisine {
+            n.set("owner", "FLI");
+            reste -= 1;
+        }
+    }
+    D::declare_war(&mut g, "FLI", "FPA", true);
+    for (id, frm) in [("a", "FLI"), ("b", "FLY")] {
+        g.proposals.push(dict! {"id" => id, "frm" => frm, "action" => "paix", "amount" => 0, "expires" => 1e9});
+    }
+    let lille = g.capital_of("FLI").i();
+    g.capture(lille, "FPA", false);
+    assert_eq!(g.nodes.at(lille).ats("owner"), "FLI", "le traité rend la capitale");
+    assert_eq!(g.proposals.iter().map(|p| p.ats("frm")).collect::<Vec<_>>(), ["FLY"]);
+    let texte = |g: &Game| g.events.iter().map(|e| e.ats("text")).filter(|t| t.starts_with("Paix signée")).collect::<Vec<_>>();
+    assert!(texte(&g).iter().all(|t| t.contains("60 tours")) && !texte(&g).is_empty(), "{:?}", texte(&g));
+}

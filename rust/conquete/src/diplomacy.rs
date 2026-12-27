@@ -195,10 +195,20 @@ pub fn declare_war(game: &mut Game, a: &str, b: &str, quiet: bool) -> (bool, Str
 /// Python : `make_peace(game, a, b)`.
 // game/diplomacy.py, lignes 97 à 126
 pub fn make_peace(game: &mut Game, a: &str, b: &str) {
+    paix_de(game, a, b, R::PEACE_TRUCE);
+}
+
+/// La paix, pour une trêve de tant de tours (un traité en impose une plus longue).
+pub fn paix_de(game: &mut Game, a: &str, b: &str, treve: i64) {
+    // l'offre de paix qui attendait le joueur n'a plus d'objet (les autres cartes gardent leur comportement d'avant)
+    let offre = |p: &Val| p.at_is("action", "paix") && (p.at_is("frm", &a) || p.at_is("frm", &b));
+    if crate::quartiers::actif(game) && (a == game.player || b == game.player) {
+        game.proposals = game.proposals.iter().filter(|p| !offre(p)).collect();
+    }
     game.set_status(a, b, "paix");
     game.factions.at(a).set("last_war", game.t);
     game.factions.at(b).set("last_war", game.t);
-    let until = TT::deadline(game, R::PEACE_TRUCE, &[a, b]);
+    let until = TT::deadline(game, treve, &[a, b]);
     game.factions.at(a).at("truce").set(b, until);
     game.factions.at(b).at("truce").set(a, until);
     for (x, y) in [(a, b), (b, a)] {
@@ -242,7 +252,7 @@ pub fn make_peace(game: &mut Game, a: &str, b: &str) {
             rendre_general(game, x, &c);
         }
     }
-    let texte = format!("Paix signée entre {} et {} (trêve de {} tours).", game.fname(a), game.fname(b), R::PEACE_TRUCE);
+    let texte = format!("Paix signée entre {} et {} (trêve de {} tours).", game.fname(a), game.fname(b), treve);
     game.log("diplo", &texte, &dict! {"who" => a, "important" => true});
     // (SPEC-POLITIQUE, module 6) les protectorats, entrés en guerre avec leur protecteur, en sortent avec lui
     for (x, y) in [(a, b), (b, a)] {

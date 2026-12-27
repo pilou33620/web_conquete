@@ -175,7 +175,9 @@ impl Game {
         }
         lf.at("res").dec("livres", pay);
         wf.at("res").inc("livres", pay);
-        D::make_peace(self, winner, loser);
+        // (les autres cartes gardent leur annonce d'avant)
+        let treve = if crate::quartiers::actif(self) { R::TREATY_TRUCE } else { R::PEACE_TRUCE };
+        D::paix_de(self, winner, loser, treve);
         let until = TT::deadline(self, R::TREATY_TRUCE, &[winner, loser]);
         lf.at("truce").set(winner, until);
         wf.at("truce").set(loser, until);
@@ -326,6 +328,9 @@ impl Game {
         lf.set("alive", false);
         lf.set("dead_t", self.t);
         lf.set("prisoners", dict! {});
+        if crate::quartiers::actif(self) {
+            self.proposals = self.proposals.iter().filter(|p| !p.at_is("frm", &loser)).collect(); // plus personne pour les tenir
+        }
         for f in self.factions.values() {
             let p = f.get("prisoners");
             if p.is_dict() {
