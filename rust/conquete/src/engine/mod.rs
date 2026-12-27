@@ -536,6 +536,9 @@ impl Game {
                 g.factions.at(&owner).inc("start_nodes", 1);
             }
         }
+        if crate::quartiers::actif(&g) {
+            crate::quartiers::fonder(&mut g); // les villes ont déjà leurs premiers quartiers
+        }
         let sc = R::SCENARIOS().at(&g.scenario);
         if sc.getb("techs_before") {
             let tb = sc.at("techs_before");

@@ -39,9 +39,10 @@ impl Game {
             return;
         }
         AA::on_capture(self, nid);
+        let (intacte, ravages) = crate::quartiers::chute(self, nid, peaceful);
         n.set("owner", code);
         n.set("assim", if gn.at_is("dept", &code) { 1.0 } else if peaceful { 0.3 } else { 0.0 });
-        n.set("stab", if peaceful { 0.6 } else { 0.35 });
+        n.set("stab", if peaceful { 0.6 } else if intacte { 0.55 } else if ravages > 0 { 0.25 } else { 0.35 });
         n.set("garrison", list![]);
         n.set("queue", list![]);
         n.set("siege", Val::None);
@@ -62,7 +63,7 @@ impl Game {
             // chez son ancien maître et gagne ses places sûres le mois suivant
             let k = R::POP_SACK + R::POP_SACK_FORT * n.atf("fort");
             let pop = n.atf("pop");
-            lost = pop * (if k < 0.15 { k } else { 0.15 });
+            lost = pop * (if k < 0.15 { k } else { 0.15 }) * (if intacte { 0.3 } else { 1.0 });
             let plafond = pop - self.pop_norm(&n) * R::POP_FLOOR_SIEGE;
             let l = if plafond < lost { plafond } else { lost };
             lost = if l > 0.0 { l } else { 0.0 };
@@ -93,11 +94,16 @@ impl Game {
             let rel = self.factions.at(old.as_str()).at("rel");
             rel.set(code, py_max(-100, &rel.at(code) - 12));
         }
-        let sack = if lost >= 50.0 {
+        let mut sack = if lost >= 50.0 {
             format!(" Pillage : {} habitants fuient ou périssent.", R::nb(py::round_n(lost, -1)))
         } else {
             String::new()
         };
+        if intacte && !peaceful {
+            sack += " Ses quartiers pris un à un, la ville se rend intacte.";
+        } else if ravages > 0 {
+            sack += &format!(" L'assaut a laissé {} en ruine.", R::pl(ravages, "quartier", None));
+        }
         let mains = R::de(&self.fname(code));
         let joueur = code == self.player || old == self.player;
         if breached && joueur {

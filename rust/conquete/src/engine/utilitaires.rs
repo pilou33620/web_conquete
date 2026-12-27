@@ -1034,6 +1034,7 @@ impl Game {
             // (pas au premier jour de la partie : aucun mois n'a encore été joué)
             self.grow_population();
             self.monthly(d);
+            crate::quartiers::mois(self); // sièges quartier par quartier, villes en automatique (SPEC-QUARTIERS.md)
         }
         for f in self.factions.values() {
             if !f.atb("alive") {

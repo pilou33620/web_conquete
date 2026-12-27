@@ -346,6 +346,7 @@ export class UI {
       rallier: ['Rallier', 'La place se rallie sans combat'],
       negocier: ['Négocier le ralliement', 'Pourparlers avec les notables, réponse au prochain tour'],
       assieger: ['Assiéger (ouvrir la brèche)', 'Le canon bat les remparts à chaque tour ; l’assaut part de lui-même à la brèche'],
+      quartier: ['Prendre un quartier d’abord', 'L’armée se jette sur le quartier le plus riche : butin, revenus détournés, et le centre-ville se défend moins bien. Un quartier par tour, à choisir dans le panneau de l’armée'],
       bloquer: ['Bloquer (blocus)', 'Remparts intacts, vivres coupés : la faim pousse la place à se rendre, sa garnison sort avec les honneurs'],
       contribution: ['Exiger une contribution', 'Rançonner la place puis la laisser'],
       attendre: ['Attendre devant la place', 'Halte : les actions restent dans le panneau de l’armée'],
@@ -971,7 +972,15 @@ export class UI {
       case 'rail-build': this.cmd({ cmd: 'rail_build', node: sel.id, section: d.v }).then(r => { if (r.ok) this.renderPanel(true); }); break;
       case 'slot-build': {
         // (SPEC-QUARTIERS.md) un nouveau quartier : le joueur choisit son hexagone sur la carte (plateau 3D de près) ; une amélioration, tout de suite
-        const P = this.map.plateau, ks = !(d.v in (this.st.nodes[sel.id].slots || {})) && P?.candidats(sel.id, d.v);
+        const P = this.map.plateau, ns = this.st.nodes[sel.id], neuf = !(d.v in (ns.slots || {}));
+        // (France et monde : le serveur donne les hexagones permis et ce que leur terrain rapporte)
+        const r = neuf && P && ns.bes ? await this.api.post('/api/cmd', { cmd: 'slot_cases', node: sel.id, chain: d.v }).catch(() => null) : null;
+        if (r?.ok && r.cases.length) {
+          this.placement = { node: sel.id, chain: d.v, ks: r.cases.map(c => c[0]) }; P.surligner(r.cases);
+          const [, b, w] = r.cases[0];
+          this.toast(`Touchez un hexagone allumé pour y bâtir (ailleurs : annuler).${b > 0 ? ` En or, le meilleur terrain : ${w.toLowerCase()}, +${Math.round(b * 100)} %.` : ''}`); break;
+        }
+        const ks = neuf && !ns.bes && P?.candidats(sel.id, d.v);
         if (ks?.length) { this.placement = { node: sel.id, chain: d.v, ks }; P.surligner(ks); this.toast('Touchez un hexagone en vert pour y bâtir le quartier (ailleurs : annuler).'); break; }
         this.cmd({ cmd: 'slot_build', node: sel.id, chain: d.v }).then(r => { if (r.ok) { this.slotSel = null; this.renderPanel(true); } }); break;
       }
@@ -990,6 +999,9 @@ export class UI {
         this.cmd({ cmd: 'slot_demolish', node: sel.id, chain: d.v }).then(r => { if (r.ok) { this.slotSel = null; this.renderPanel(true); } });
         break;
       }
+      case 'slot-repair': this.cmd({ cmd: 'slot_repair', node: sel.id, chain: d.v }).then(r => { if (r.ok) this.renderPanel(true); }); break;
+      case 'ville-auto': this.cmd({ cmd: 'ville_auto', node: sel.id, value: d.v === '1' }).then(() => this.renderPanel(true)); break;
+      case 'quartier': this.cmd({ cmd: 'quartier', army: sel.id, chain: d.v, value: d.mode === 'bruler' }).then(() => this.renderPanel(true)); break;
       case 'policy': this.cmd({ cmd: 'policy', node: sel.id, value: d.v }); break;
       case 'policy-all': this.cmd({ cmd: 'policy', node: sel.id, value: d.v, all: true }); break;
       case 'research': this.cmd({ cmd: 'research', tech: d.v }); break;
@@ -1285,6 +1297,7 @@ export class UI {
         ${fs.st === 'paix' ? '<span class="muted small">Déclarez la guerre (Diplomatie) pour attaquer.</span>' : ''}</div>${this.pol.resumeCamp(fs)}`;
     }
     if (ns.o === 'neutre') h += `<p class="muted small">Village indépendant : envoyez une armée nettement plus forte que sa milice : il se rallie aussitôt (sa marche du tour s’arrête là), sinon il faudra combattre.</p>`;
+    if (!own) h += this.quartiersVus(gn, ns);
     if (!own) {
       // renseignement
       if (ns.intel) {
@@ -1445,6 +1458,33 @@ export class UI {
       <small>${this.costHtml(cost)}, ${partTour(c.tours * TOUR_DAYS)}</small><small>${esc(this.slotFx(gn, L))}</small>${neufs.map(v => `<small class="${/−/.test(v[3]) ? 'why' : 'bonus'}">${/−/.test(v[3]) ? '⚠' : '✦'} ${esc(v[2])} : ${esc(v[3])}</small>`).join('')}${why ? `<small class="why">${esc(why)}</small>` : ''}</span></button>`;
   }
 
+  // (SPEC-QUARTIERS.md) l'armée devant une ville : ses quartiers à prendre, un par tour ; chances, butin, ou tout brûler
+  quartiersAPrendre(a) {
+    if (!a.qo) return '';
+    const gn = this.md.nodes[a.n], ns = this.st.nodes[a.n], qd = ns.qd || 0;
+    let h = `<div class="section-t">Quartiers de ${esc(gn.name)}</div><div class="muted small">Chaque quartier pris affaiblit le centre-ville de 10 % et vous rapporte. La moitié des quartiers prise, la ville se rend intacte.${qd ? ` <b>Défense du centre-ville : −${qd} %.</b>` : ''}</div>`;
+    if (!a.qo.length) return h + `<div class="small">${ns.qs?.length ? 'Tous les quartiers sont à vous : il ne reste que le centre-ville.' : 'Un bourg sans quartier : seul le centre est à prendre.'}</div>`;
+    const dis = a.qf ? 'disabled title="Un seul quartier par armée et par tour"' : '';
+    for (const [k, p, butin] of a.qo) {
+      const lvl = ns.qs?.find(q => q[0] === k)?.[1] || 1;
+      h += `<div class="q-prise"><button class="btn" data-act="quartier" data-v="${k}" ${dis}><b>${esc(QUARTIER_NOM[QUARTIER_DE[k]] || 'Quartier')}</b> <span class="${p >= 60 ? 'bon' : p >= 40 ? '' : 'why'}">${p} %</span><small>${esc(this.slotName(gn, k, lvl))}${butin ? ` : ${esc(butin)}` : ' : en ruine'}</small></button>
+        ${butin ? `<button class="btn danger" data-act="quartier" data-mode="bruler" data-v="${k}" ${dis || 'title="Double butin, mais le quartier est en ruine et l’ennemi ne l’oubliera pas"'}>Piller et brûler</button>` : ''}</div>`;
+    }
+    return h + (a.qf ? '<div class="muted small">L’armée a déjà attaqué ce tour-ci.</div>' : '');
+  }
+  // les quartiers d'une ville des autres
+  quartiersVus(gn, ns) {
+    if (!ns.qs) return '';
+    return `<div class="section-t">Quartiers</div><div class="chips">${ns.qs.map(([k, lvl, , etat, occ]) => `<span class="chip${occ ? ' war' : ''}">${esc(QUARTIER_NOM[QUARTIER_DE[k]] || 'Quartier')} ${'★'.repeat(lvl)}${occ ? ` (tenu par ${esc(this.rules.factions[occ]?.name || occ)})` : etat === 1 ? ' (en ruine)' : etat < 0 ? ' (chantier)' : ''}</span>`).join('')}</div>${ns.qd ? `<div class="small">Défense du centre-ville : −${ns.qd} %.</div>` : ''}`;
+  }
+  // les besoins des habitants et la ville en automatique
+  besoinsHtml(ns) {
+    if (!ns.bes) return '';
+    const IC = { Vivres: '🍞', 'Foi et soins': '⛪', Travail: '⚒' };
+    return `<div class="voisins">${ns.bes.map(([nom, ok, faut]) => `<span class="chip${ok ? '' : ' malus'}" title="${ok ? 'Satisfait : ordre public +3 %, croissance +5 %' : `Il manque ${esc(faut)} : ordre public −5 %, croissance −10 %`}">${IC[nom] || ''} ${esc(nom)} ${ok ? '✓' : `: il faut ${esc(faut)}`}</span>`).join('')}</div>
+      <div class="row" style="margin-top:6px"><span class="lab">Gestion</span><span class="seg"><button class="${ns.auto ? 'on' : ''}" data-act="ville-auto" data-v="1" title="La ville relève ses ruines, comble ses besoins et suit sa politique, sans dépasser le niveau 2">Automatique</button><button class="${ns.auto ? '' : 'on'}" data-act="ville-auto" data-v="0">À la main</button></span></div>`;
+  }
+
   // les emplacements comme dans Empire (SPEC-EMPIRE, module 4) : slot_max cases, libres (« Bâtir… ») ou occupées (niveau,
   // amélioration, démolition) ; tout ce qui est possible, son prix et ses raisons vient de la vue (ns.chains)
   cityHtml(id, gn, ns, queue, qFull) {
@@ -1454,19 +1494,20 @@ export class UI {
     const vue = k => ns.chains.find(c => c.id === k);
     const cur = this.slotSel && this.slotSel.node === id && this.slotSel.i < n ? this.slotSel.i : null;
     // (SPEC-QUARTIERS.md) façon Rome II : le palier de la ville, ses quartiers, et ceux qu'elle débloquera en grandissant
-    const pal = C.paliers || PALIERS_PLACE, pop = ns.pop ?? 0, ici = pal.filter(x => pop >= x[0]).pop() || pal[0];
+    const pal = C.paliers || PALIERS_PLACE, pop = ns.pop ?? 0, ici = pal.filter(x => pop >= x[0]).pop() || pal[0], plus = Math.max(0, sn - ici[2]);   // (plus : ceux d'une capitale)
     let h = `<div class="section-t">Quartiers <span class="muted small">(${sl.length} / ${sn}) · ${esc(ici[1])}</span></div><div class="slots">`;
     for (let i = 0; i < n; i++) {
       const s = sl[i], on = cur === i ? ' on' : '';
       if (!s) { h += `<button class="slot empty${on}" data-act="slot" data-v="${i}" aria-label="Emplacement libre : bâtir"><span class="si">+</span><span>Bâtir…</span></button>`; continue; }
       const [k, lvl] = s, ch = C.chains[k], c = vue(k);
-      const work = lvl === 0 || queue.some(q => q.kind === 'slot' && q.what === k);
+      const work = lvl === 0 || queue.some(q => q.kind === 'slot' && q.what === k), etat = ns.qs?.find(q => q[0] === k), perdu = etat?.[4] ? 'aux mains de l’ennemi' : etat?.[3] === 1 ? 'en ruine' : '';
       h += `<button class="slot${on}${i >= sn ? ' over' : ''}" data-act="slot" data-v="${i}" title="${esc(ch.name)} · ${esc(QUARTIER_NOM[QUARTIER_DE[k]] || 'Quartier')}">${this.slotVig(k, lvl ? c?.bat : null)}<span>${esc(this.slotName(gn, k, lvl || 1))}</span>
-        <span class="niv">${lvl ? `${lvl} / ${ch.levels.length}` : ''}</span>${work ? '<span class="sw">en chantier</span>' : ''}</button>`;
+        <span class="niv">${lvl ? `${lvl} / ${ch.levels.length}` : ''}</span>${perdu && !work ? `<span class="sw why">${perdu}</span>` : ''}${work ? '<span class="sw">en chantier</span>' : ''}</button>`;
     }
-    for (let i = n; i < pal[pal.length - 1][2]; i++) { const p = pal.find(x => x[2] > i); h += `<div class="slot locked" title="Débloqué à ${p[0].toLocaleString('fr-FR')} habitants"><span class="si">🔒</span><span>${esc(p[1])}</span><span class="niv">${p[0].toLocaleString('fr-FR')} hab.</span></div>`; }
+    for (let i = n; i < pal[pal.length - 1][2] + plus; i++) { const p = pal.find(x => x[2] + plus > i); h += `<div class="slot locked" title="Débloqué à ${p[0].toLocaleString('fr-FR')} habitants"><span class="si">🔒</span><span>${esc(p[1])}</span><span class="niv">${p[0].toLocaleString('fr-FR')} hab.</span></div>`; }
     h += '</div>';
     if (ns.voisinages?.length) h += `<div class="voisins">${ns.voisinages.map(([nom, d]) => `<span class="chip${/−/.test(d) ? ' malus' : ''}" title="${esc(d)}">${/−/.test(d) ? '⚠' : '✦'} ${esc(nom)}</span>`).join('')}</div>`; // (les quartiers qui se répondent : cities.rs, VOISINAGES)
+    h += this.besoinsHtml(ns);
     if (sl.length > sn) h += `<div class="muted small" style="margin-top:4px">Plus de bâtiments que d’emplacements (ville réduite) : rien n’est détruit, mais on ne peut plus en bâtir de nouveaux.</div>`;
     if (cur != null) {
       h += '<div class="slot-box">';
@@ -1482,7 +1523,11 @@ export class UI {
         const [k, lvl] = s, ch = C.chains[k], c = vue(k);
         h += `<div><b>${esc(this.slotName(gn, k, lvl || 1))}</b> <span class="muted small">${ch.levels.length > 1 ? `${esc(ch.name)}, ${lvl ? `niveau ${lvl} / ${ch.levels.length}` : 'en chantier'}` : lvl ? 'construit' : 'en chantier'}</span></div>`;
         h += lvl ? `<div class="small">${esc(this.slotFx(gn, ch.levels[lvl - 1]))}.</div>` : `<div class="small muted">Premier niveau en chantier.</div>`;
-        if (c?.cout && lvl) h += `<div class="slot-opts">${this.slotBtn(gn, ns, c, qFull, `Améliorer : ${this.slotName(gn, k, lvl + 1)}`, null, this.slotSel.chain === k)}</div>`;
+        const qb = ns.qb?.[k];
+        if (qb) h += `<div class="small ${qb > 0 ? 'bon' : 'why'}">Terrain : ${qb > 0 ? '+' : '−'}${Math.round(Math.abs(qb) * 100)} % de ses effets.</div>`;
+        const ruine = ns.qrc?.[k];
+        if (ruine) h += `<div class="btns"><button class="btn primary" data-act="slot-repair" data-v="${k}" ${this.canPay(ruine) && !qFull && !ns.sg ? '' : 'disabled'}>Relever les ruines<small>${this.costHtml(ruine)}</small></button></div>`;
+        else if (c?.cout && lvl) h += `<div class="slot-opts">${this.slotBtn(gn, ns, c, qFull, `Améliorer : ${this.slotName(gn, k, lvl + 1)}`, null, this.slotSel.chain === k)}</div>`;
         else if (lvl) h += `<div class="muted small" style="margin-top:4px">${esc(c?.raison || 'Niveau maximal atteint.')}</div>`;
         h += `<div class="btns"><button class="btn danger" data-act="slot-demolish" data-v="${k}" ${ns.sg ? 'disabled' : ''}>${lvl ? 'Démolir' : 'Abandonner le chantier'}</button></div>`;
       }
@@ -1609,9 +1654,9 @@ export class UI {
         for (const b of near) h += `<button class="btn" data-act="merge" data-other="${b.id}">Réunir ${esc(b.name)}</button>`;
         if (a.n != null && st.nodes[a.n].o === me && a.st === 'idle') h += `<button class="btn" data-act="garrison" data-node="${a.n}">Mettre en garnison</button>`;
         if (a.n != null && st.nodes[a.n].o === me && a.st === 'idle' && !st.nodes[a.n].sg) h += this.modernBtn(a.mz);
-        if (a.st === 'siege') h += `<button class="btn danger" data-act="assault">Donner l’assaut</button>`;
+        if (a.st === 'siege') h += `<button class="btn danger" data-act="assault">${a.qo ? 'Prendre le centre-ville : toute la ville tombe' : 'Donner l’assaut'}</button>`;
         if (a.st === 'siege' || a.st === 'move') h += `<button class="btn" data-act="retreat">Se replier</button>`;
-        h += `</div>` + this.placeActsHtml(a);
+        h += `</div>` + this.quartiersAPrendre(a) + this.placeActsHtml(a);
         const mx = a.regs.reduce((s, r) => s + r[3], 0);
         if (!a.ax?.own && mx && a.regs.reduce((s, r) => s + r[3] - r[2], 0) / mx >= 0.1) h += `<div class="muted small">Pour compléter ses rangs (1 à 3 tours), ramenez-la dans une de vos villes.</div>`;
         // détacher une arme entière
@@ -1635,7 +1680,7 @@ export class UI {
       lastNode(), st.armies.filter(b => b.o === me && Math.hypot(b.x - a.x, b.y - a.y) < 3).length, a.n != null ? st.nodes[a.n].sg : null,
       a.fm, a.gen, a.boat, !!a.emb, a.fire, a.e && a.e[0], a.dp, a.wn, a.des, a.tr, a.hold, a.qr, a.ax, a.rg,
       a.cl && [a.cl[0], Math.ceil(a.cl[1])], a.dt,
-      a.n != null ? [st.nodes[a.n].o, st.nodes[a.n].bar] : null]);
+      a.n != null ? [st.nodes[a.n].o, st.nodes[a.n].bar] : null, a.qo, a.qf, a.n != null ? st.nodes[a.n].qd : null]);
     return [h, sig];
   }
 

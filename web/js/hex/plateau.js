@@ -172,10 +172,12 @@ export class Plateau {
     N.routes = p === 4 ? routesDe(N, this.mp.edges || [], N.places, N.ville) : { paires: [], sansPont: new Set() };
     const surRoute = new Set(N.routes.paires.flatMap(([a, b]) => [a, b]));
     // fermes et moulins dans les campagnes cultivées, à l'écart des places et des routes (de près seulement)
+    // (ni là où une ville peut étendre ses quartiers : à deux hexagones de son centre, quartiers.rs)
+    const faubourg = new Set([...N.places.values()].flatMap(p => p.hex.flatMap(k => g.voisins(g.liste[k]).flatMap(v => [v.i, ...g.voisins(v).map(w => w.i)]))));
     N.campagne = [];
     if (!loin) for (const t of g.liste) {
       const k = t.i, r = hache(t.col, t.row, 31);
-      if (r >= FERMES + MOULINS || !N.fertile[k] || N.riviere[k] || surRoute.has(k) || N.ville.has(k) || g.voisins(t).some(v => N.ville.has(v.i))) continue;
+      if (r >= FERMES + MOULINS || !N.fertile[k] || N.riviere[k] || surRoute.has(k) || N.ville.has(k) || faubourg.has(k) || g.voisins(t).some(v => N.ville.has(v.i))) continue;
       N.campagne.push([k, r < FERMES ? 'ferme' : 'moulin']); N.ville.add(k);
     }
     // (SPEC-EMPIRE, module 4) les hexagones où poser les bâtiments des emplacements de chaque place : libres (ni place, ni
@@ -200,9 +202,18 @@ export class Plateau {
   emplacements() {
     const N = this.N, out = [], pris = new Set(), niv = this.mp.rules?.cities?.chains || {};
     if (!N || N.leger || !this.st?.nodes) return out;
+    // (SPEC-QUARTIERS.md, règles de France et du monde) la vue donne les quartiers de toutes les places et leur hexagone (ns.qs) ; un
+    // hexagone que ce plateau ne peut pas bâtir (de l'eau, une autre place) : le premier de libre autour de la ville
+    const libre = k => k >= 0 && k < N.g.liste.length && !pris.has(k) && !N.ville.has(k) && !N.estEau(k);
+    const eauDe = k => N.g.voisins(N.g.liste[k]).find(v => N.estEau(v.i))?.i ?? -1;
+    for (const [id, p] of N.places) for (const [chaine, niveau, k, etat, occ] of this.st.nodes[id]?.qs || []) {
+      const h = libre(k) ? k : p.autour?.find(([v]) => libre(v))?.[0];
+      if (h == null) continue;
+      pris.add(h); out.push([id, h, '', QUARTIER_DE[chaine] === 'port' ? eauDe(h) : -1, etat < 0 ? 1 + etat : null, chaine, niveau, etat === 1, occ]);
+    }
     for (const [id, p] of N.places) {
       const ns = this.st.nodes[id], chs = ns?.chains;
-      if (!chs || !p.autour) continue;
+      if (!chs || ns.qs || !p.autour) continue;
       const bats = [];
       for (const c of chs) {
         const q = ns.q?.find(e => e.kind === 'slot' && e.what === c.id);
@@ -230,13 +241,14 @@ export class Plateau {
   }
   /** L'hexagone (indice de la grille entière) sous un point de la carte, en km. */
   hexEn(x, y) { return this.N ? indexEn(this.N.g, x, y) : -1; }
-  /** Allume les hexagones ks (vides : éteint). */
+  /** Allume les hexagones ks (vides : éteint) ; [hexagone, bonus du terrain] : en or s'il est bon, en rouge s'il est mauvais. */
   surligner(ks = []) {
     if (this.surb) { e.scene.remove(this.surb); this.surb = null; }
     if (ks.length && e.grid) {
-      const T = X.THREE, geo = new T.CircleGeometry(0.86, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6), mat = new T.MeshBasicMaterial({ color: new T.Color(0.5, 2.2, 1), transparent: true, opacity: 0.45, depthWrite: false });
+      const T = X.THREE, geo = new T.CircleGeometry(0.86, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6), mat = c => new T.MeshBasicMaterial({ color: new T.Color(...c), transparent: true, opacity: 0.45, depthWrite: false });
+      const vert = mat([0.5, 2.2, 1]), or = mat([2.4, 1.7, 0.3]), rouge = mat([2.2, 0.5, 0.4]);
       this.surb = new T.Group();
-      for (const k of ks) { const c = e.grid.cells[this.local(k)]; if (!c) continue; const m = new T.Mesh(geo, mat); m.position.set(c.x, Math.max(c.h, 0) + 0.12, c.z); m.renderOrder = 20; this.surb.add(m); }
+      for (const x of ks) { const [k, b = 0] = [].concat(x), c = e.grid.cells[this.local(k)]; if (!c) continue; const m = new T.Mesh(geo, b > 0 ? or : b < 0 ? rouge : vert); m.position.set(c.x, Math.max(c.h, 0) + 0.12, c.z); m.renderOrder = 20; this.surb.add(m); }
       e.scene.add(this.surb);
     }
     this.sale = true;
@@ -299,6 +311,7 @@ export class Plateau {
   // (avec les bâtiments achevés de ses emplacements : la place n'est rebâtie que si ce qu'on y voit change)
   // (et ses chantiers, au vingtième près : refaite quand un chantier avance, pas à chaque état)
   cleLieu(ns) {
+    if (ns?.qs) return `${ns.o}|${ns.f || 0}|${ns.lv?.[0] === 'incendie' ? 1 : 0}|${ns.qs.map(q => `${q[0]}${q[1]}${q[2]}${q[3] < 0 ? 'c' : q[3]}${q[4] || ''}`)}`;
     return ns ? `${ns.o}|${ns.f || 0}|${ns.lv?.[0] === 'incendie' ? 1 : 0}|${ns.chains?.filter(c => c.niveau > 0).map(c => c.bat) || ''}|${ns.chains ? ns.q?.filter(e => e.kind === 'slot').map(e => `${e.what}${e.lvl}:${Math.round(20 * e.left / (e.total || 1))}`) || '' : ''}` : '-';
   }
   majLieux(st) {
@@ -343,6 +356,9 @@ export class Plateau {
     // (SPEC-QUARTIERS.md) une place est faite de quartiers (Quartiers.js de web_engine_3D) : son centre-ville (le fort d'une place forte),
     // au niveau de son palier de population, les autres hexagones de la ville en quartiers résidentiels ; de près, ses emplacements autour
     const paliers = this.mp.rules?.cities?.paliers || PALIERS_PLACE, ETATS = X.QU.ETATS;
+    // (les routes d'abord : les rues des quartiers vont à leur rencontre, Buildings.relier)
+    const pres = !N.leger && this.q.decor, routes = new Set();
+    if (pres) for (const [a, b] of this.chemins) { grid.cells[a].road = grid.cells[b].road = true; routes.add(a); routes.add(b); }
     const quartier = (i, qid, etat, rot = 0) => {
       const cell = grid.cells[i], type = `${epoque}_q_${qid}`;
       if (!cell || !X.CATALOG[type]) return false;
@@ -361,9 +377,9 @@ export class Plateau {
     // un emplacement : le quartier de sa chaîne, à son niveau (chantier : le quartier en chantier ; incendie : en ruine) ; le port tourné
     // vers l'eau, les manufactures au fil de l'eau quand une rivière borde l'hexagone (canal d'amenée tourné vers elle, ROT_EAU)
     const vers = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
-    for (const [id, k, cle, eau, av, chaine, niveau] of this.emp) {
+    for (const [id, k, cle, eau, av, chaine, niveau, abime] of this.emp) {
       const i = this.local(k), cell = grid.cells[i]; if (i < 0 || !cell) continue;
-      const ns = this.lieux.get(id)?.ns, etat = av != null ? 'chantier' : ns?.lv?.[0] === 'incendie' ? 'ruine' : 'niveau' + Math.max(1, Math.min(3, niveau || 1));
+      const ns = this.lieux.get(id)?.ns, etat = av != null ? 'chantier' : abime || ns?.lv?.[0] === 'incendie' ? 'ruine' : 'niveau' + Math.max(1, Math.min(3, niveau || 1));
       let qid = QUARTIER_DE[chaine] || 'residentiel', rot = 0;
       const w = eau >= 0 && grid.cells[this.local(eau)]; if (w) rot = vers(cell, w);
       if (qid === 'industrie') {
@@ -375,8 +391,8 @@ export class Plateau {
     for (const [, m] of this.chantiers) X.T.jeter(m.groupe);   // (les anciens chantiers dessinés à part : un quartier en chantier les remplace)
     this.chantiers = new Map();
     // de près : les champs (parcellaire de web_engine), les chemins et leurs ponts ; pas d'arbres sur les chemins
-    const pres = !N.leger && this.q.decor, routes = new Set();
-    if (pres) for (const [a, b] of this.chemins) { grid.cells[a].road = grid.cells[b].road = true; routes.add(a); routes.add(b); }
+    B.relier();
+    this.majOccupants();
     this.majMurs(epoque);
     const bati = [...B.items.keys(), ...grid.cells.filter(c => c.reserve).map(c => c.i)];
     this.champs = new Set(X.P.majChamps(pres ? { bati, routes: [...routes], saison: this.saison, neige: this.neige } : null));
@@ -384,6 +400,20 @@ export class Plateau {
     this.vegetation();
     this.majVie(pres && this.q.vie ? bats : [], epoque);
     this.sale = true;
+  }
+  // (SPEC-QUARTIERS.md) un quartier aux mains de l'assiégeant : un liseré et un drapeau à ses couleurs
+  majOccupants() {
+    const T = X.THREE; X.S.scene.remove(this.occupants); this.occupants?.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+    const G = this.occupants = new T.Group(); X.S.scene.add(G);
+    for (const [, k, , , , , , , occ] of this.emp) {
+      const c = occ && e.grid.cells[this.local(k)]; if (!c) continue;
+      const teinte = new T.Color(this.colors[occ] || NEUTRE), y = Math.max(c.h, 0);
+      const anneau = new T.Mesh(new T.RingGeometry(0.8, 0.96, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6), new T.MeshBasicMaterial({ color: teinte, transparent: true, opacity: 0.9, depthWrite: false }));
+      const hampe = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 1.5, 6), new T.MeshStandardMaterial({ color: 0x5a3d22 }));
+      const toile = new T.Mesh(new T.PlaneGeometry(0.62, 0.4), new T.MeshStandardMaterial({ color: teinte, emissive: teinte, emissiveIntensity: 0.25, side: T.DoubleSide }));
+      anneau.position.set(c.x, y + 0.1, c.z); anneau.renderOrder = 15; hampe.position.set(c.x, y + 0.75, c.z); toile.position.set(c.x + 0.32, y + 1.28, c.z); toile.castShadow = hampe.castShadow = true;
+      G.add(anneau, hampe, toile);
+    }
   }
   // (SPEC-QUARTIERS.md) les remparts de chaque place fortifiée (ns.f : 1 palissade … 4 bastions) autour de tous ses hexagones, quartiers
   // compris ; assiégée et battue au canon (ns.sg.dmg ≥ 0,5), le pan qui fait face à l'assiégeant tombe : la brèche

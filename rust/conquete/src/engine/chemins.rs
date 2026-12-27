@@ -1315,7 +1315,9 @@ impl Game {
                 let m = r.atf("morale") - 2.0 * dt;
                 r.set("morale", if m > 10.0 { Val::from(m) } else { Val::Int(10) });
             }
-            if s.atf("dmg") >= 0.85 || bes.iter().any(|a| a.atb("assault")) {
+            // (le joueur qui prend la ville quartier par quartier garde la main : pas d'assaut de lui-même à la brèche)
+            let patient = by == self.player && !self.ais.contains_key(&self.player) && !crate::quartiers::pris(&n).is_empty();
+            if s.atf("dmg") >= 0.85 && !patient || bes.iter().any(|a| a.atb("assault")) {
                 let gn = self.geo.nodes.at(nid);
                 if self.node_defense_power(nid, true) < 1.0 {
                     n.set("siege", Val::None);

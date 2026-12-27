@@ -12,6 +12,7 @@ use crate::events as EV;
 use crate::familles as FM;
 use crate::geo::GeoMap;
 use crate::py::{self, Random, Val};
+use crate::quartiers as QU;
 use crate::rails as RL;
 use crate::rules as R;
 use crate::engine::raccord as TB;
@@ -392,6 +393,9 @@ pub fn rules_payload_carte(geo: i64) -> Val {
     );
     let lbl = |d: Val, k: &str| Val::dict_from(d.items().into_iter().map(|(c, v)| (c, v.at(k))).collect());
     let (spy, cities) = (R::SPY(), CT::rules_payload());
+    if matches!(geo, crate::geo::VERSION_FRANCE | crate::geo::VERSION_MONDE) {
+        cities.set("paliers", QU::PALIERS.iter().map(|p| list![p.0, p.1, p.2]).collect::<Val>());
+    }
     let (spy, cities) = if theatre.is_some() {
         // (un théâtre : les distances des règles se comptent en cases, de 5 km, 3 en France ; le texte montré suit la carte)
         // (et une capitale n'est pas un chef-lieu : Vauban)
@@ -827,6 +831,7 @@ pub fn player_state(g: &mut Game, since: i64) -> Val {
         let (gx, gy) = (gn.atf("x"), gn.atf("y"));
         let visible = || g.intel_active(&p, nid) || seen(gx, gy);
         AA::view_node(g, &n, &d, side.contains(&owner), &visible);
+        QU::vue(g, &n, &d);
         nodes.push(d);
     }
 
@@ -906,6 +911,9 @@ pub fn player_state(g: &mut Game, since: i64) -> Val {
             d.set("regs", regs);
         }
         AA::view_army(g, &a, &d, owner == p); // quartiers, traversée, actions possibles sur place
+        if owner == p {
+            QU::vue_armee(g, &a, &d);
+        }
         armies.push(d);
     }
 

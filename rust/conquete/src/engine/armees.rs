@@ -557,6 +557,7 @@ impl Game {
                 n.at("garrison").iter().map(|r| self.reg_power(&code, &r, &tname, 1.0, false, &Val::None) * garde(&r)).collect::<Vec<_>>(),
             );
         }
+        let fb = fb * crate::quartiers::defense_k(&n); // les quartiers aux mains de l'assiégeant découvrent le centre-ville
         p *= fb;
         p += self.fort_guns_power(&n, &tname, 1.0) * R::FORT_GUNS_AUTO; // les canons du rempart
         if include_armies {

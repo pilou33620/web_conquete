@@ -11,9 +11,10 @@
 use super::*;
 use crate::ai::AI;
 use crate::diplomacy as D;
+use crate::quartiers as QU;
 
 /// Le nom du terrain en (x, y) d'un lieu : `TERRAIN[g.geo.terrain_at(gn['x'], gn['y'])][0]`.
-fn terrain_name(g: &Game, gn: &Val) -> String {
+pub fn terrain_name(g: &Game, gn: &Val) -> String {
     TERRAIN().at(g.geo.terrain_at(gn.atf("x"), gn.atf("y"))).ats(0)
 }
 
@@ -987,6 +988,9 @@ pub fn ask_choices(g: &mut Game, a: &Val) -> Val {
     if walled(&n) && (!neutral || n.at("fort") >= 2i64) {
         out.set("assieger", "");
     }
+    if QU::actif(g) && !QU::a_prendre(&n).is_empty() {
+        out.set("quartier", ""); // un quartier d'abord (SPEC-QUARTIERS.md) : le centre-ville tombera mieux
+    }
     if x.has("blq") {
         out.set("bloquer", x.at("blq").at("why"));
     }
@@ -1067,6 +1071,9 @@ pub fn choose(g: &mut Game, code: &str, a: &Val, what: &str) -> (bool, String) {
         resume(g, a, &k);
         asking(g); // (les autres armées devant la place : leur choix tombe, elles reprennent leur route)
         return (true, format!("{} se rallie à vous.", gn.at("name")));
+    }
+    if what == "quartier" {
+        return QU::prendre(g, code, a, "", false);
     }
     if what == "assieger" {
         a.pop("ask");

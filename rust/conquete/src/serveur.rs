@@ -36,6 +36,7 @@ use crate::engine::Game;
 use crate::events as EV;
 use crate::geo::{self as GEO, GeoMap};
 use crate::py::{self, json, Val};
+use crate::quartiers as QU;
 use crate::rails as RL;
 use crate::rules as R;
 use crate::engine::raccord as TB;
@@ -350,7 +351,29 @@ impl App {
             TT::settle(g); // l'assaut se livre tout de suite : une bataille s'engage
             return Ok(Self::_r(res));
         }
+        if c == "quartier" {
+            // l'armée se jette sur un quartier de la ville (chain ; vide : le plus riche), value : elle le brûle
+            let ar = if a.is_str() { g.armies.get(&a) } else { Val::None };
+            return Ok(Self::_r(QU::prendre(g, p, &ar, &st(body.get_or("chain", "")), body.getb("value"))));
+        }
+        if c == "slot_cases" {
+            // les hexagones où bâtir ce quartier, avec le bonus du terrain
+            let (nid, chain) = (Self::_node(g, &body.at("node"))?, st(body.get("chain")));
+            if !QU::actif(g) || !CT::CHAINS().has(chain.as_str()) {
+                return Ok(dict! {"ok" => false, "msg" => "Bâtiment inconnu."});
+            }
+            let l = QU::cases_libres(g, nid, &chain).into_iter().map(|(k, b, w)| list![k, b, w]).collect::<Val>();
+            return Ok(dict! {"ok" => true, "cases" => l});
+        }
         let r = match c {
+            "slot_repair" => {
+                let nid = Self::_node(g, &body.at("node"))?;
+                QU::reparer(g, p, nid, &st(body.get("chain")))
+            }
+            "ville_auto" => {
+                let nid = Self::_node(g, &body.at("node"))?;
+                QU::regler_auto(g, p, nid, body.getb("value"))
+            }
             "garrison" => g.to_garrison(p, &a),
             "split" => g.split(p, &a, &body.get_or("regs", list![])),
             "merge" => g.merge(p, &a, &body.get("other")),

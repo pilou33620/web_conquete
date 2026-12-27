@@ -28,6 +28,7 @@ use crate::engine::{Date, Game};
 use crate::events as EV;
 use crate::geo::TERRAIN;
 use crate::py::{self, Val};
+use crate::quartiers as QU;
 use crate::rules as R;
 use crate::turns as TT;
 use crate::{dict, list, py_const, tup};
@@ -604,6 +605,9 @@ pub fn palier(pop: f64) -> (f64, &'static str, i64) { *PALIERS.iter().filter(|p|
 /// Le nombre d'emplacements (de quartiers autour du centre-ville) d'une place : selon son palier de population (SPEC-QUARTIERS.md).
 /// (Avant : selon le type de la place, SLOTS, plus un par agrandissement ; un agrandissement fait toujours grandir la population.)
 pub fn slot_count(g: &Game, n: &Val) -> i64 {
+    if QU::actif(g) {
+        return QU::slot_count(g, n);
+    }
     let pop = if n.has("pop") { n.atf("pop") } else { g.geo.nodes.at(n.at("id")).atf("pop0") * (1.0 + 0.25 * n.get_or("dev", 0).f()) };
     palier(pop).2
 }
@@ -677,8 +681,12 @@ pub fn chantier_ok(g: &Game, nid: i64, lvl: i64) -> bool {
     niveau(&g.nodes.at(nid), "port") >= lvl
 }
 
-/// Niveau achevé d'une chaîne dans la place (0 : absente ou en chantier), sans créer `slots` (lu à chaque levée).
+/// Niveau achevé d'une chaîne qui sert (0 : absente, en chantier, en ruine ou aux mains de l'assiégeant).
 pub fn niveau(n: &Val, chain: &str) -> i64 {
+    if QU::sert(n, chain) { niveau_brut(n, chain) } else { 0 }
+}
+/// Niveau achevé d'une chaîne dans la place (0 : absente ou en chantier), sans créer `slots` (lu à chaque levée).
+pub fn niveau_brut(n: &Val, chain: &str) -> i64 {
     let s = n.get("slots");
     if s.is_none() { 0 } else { s.get_or(chain, 0).i() }
 }
@@ -732,6 +740,9 @@ pub fn check(g: &Game, code: &str, n: &Val, chain: &str) -> (Option<i64>, Option
     if cur == 0i64 || n.at("queue").iter().any(|q| (q.at_is("kind", "slot") || q.at_is("kind", "build")) && q.at_is("what", &chain)) {
         return (None, Some("Déjà en chantier.".to_string()));
     }
+    if QU::ruine(n, chain) {
+        return (None, Some("Quartier en ruine : relevez-le d'abord.".to_string()));
+    }
     let lvl = if cur.is_none() { 1 } else { cur.i() + 1 };
     let levels = CHAINS().at(chain).at("levels");
     if lvl > levels.len() as i64 {
@@ -756,6 +767,9 @@ pub fn check(g: &Game, code: &str, n: &Val, chain: &str) -> (Option<i64>, Option
 /// (SPEC-QUARTIERS.md) Bâtit un quartier sur l'hexagone choisi par le joueur (case : son indice sur la grille des hexagones du rendu,
 /// gardé dans n['qcase'] pour que le quartier y reste ; le serveur ne fait que le garder : le rendu ne propose que des hexagones libres).
 pub fn slot_build_en(g: &mut Game, code: &str, nid: i64, chain: &str, case: &Val) -> (bool, String) {
+    if QU::actif(g) {
+        return batir(g, code, nid, chain, case);
+    }
     let r = slot_build(g, code, nid, chain);
     if r.0 && case.is_int() {
         let n = g.nodes.at(nid);
@@ -768,6 +782,9 @@ pub fn slot_build_en(g: &mut Game, code: &str, nid: i64, chain: &str, case: &Val
 /// Python : `slot_build(g, code, nid, chain)`.
 // game/cities.py, lignes 237 à 259
 pub fn slot_build(g: &mut Game, code: &str, nid: i64, chain: &str) -> (bool, String) {
+    batir(g, code, nid, chain, &Val::None)
+}
+fn batir(g: &mut Game, code: &str, nid: i64, chain: &str, case: &Val) -> (bool, String) {
     let n = g.nodes.at(nid);
     let gn = g.geo.nodes.at(nid);
     if n.at("owner") != code {
@@ -794,6 +811,9 @@ pub fn slot_build(g: &mut Game, code: &str, nid: i64, chain: &str) -> (bool, Str
     n.at("queue").push(dict! {"kind" => "slot", "what" => chain, "lvl" => lvl, "left" => days, "total" => days});
     if lvl == 1 {
         slots(&n).set(chain, 0); // l'emplacement est pris dès le début du chantier
+        if QU::actif(g) {
+            QU::poser_en(g, &n, chain, case); // (l'hexagone du joueur, sinon le meilleur terrain)
+        }
     }
     let name = level_name(g, nid, chain, lvl);
     if lvl == 1 {
@@ -813,6 +833,9 @@ pub fn finish(g: &mut Game, n: &Val, q: &Val) {
     let old = s.get(chain.as_str()).or(0).i();
     s.set(chain.as_str(), lvl);
     _milice(n, &chain, old, lvl);
+    if n.has("qr") {
+        n.at("qr").pop(chain.as_str());
+    }
     if chain == "depot" {
         n.set("depot", 1);
     }
@@ -853,7 +876,7 @@ pub fn demolish(g: &mut Game, code: &str, nid: i64, chain: &str) -> (bool, Strin
         return (false, "La place est assiégée.".to_string());
     }
     let lvl = s.pop(chain).i();
-    if n.has("qcase") { n.at("qcase").pop(chain); } // (SPEC-QUARTIERS.md : l'hexagone choisi est libéré)
+    QU::oublier(&n, chain); // (SPEC-QUARTIERS.md : l'hexagone choisi est libéré)
     let q: Val = n.at("queue").iter().filter(|q| !(q.at_is("kind", "slot") && q.at_is("what", &chain))).collect();
     n.set("queue", q);
     _milice(&n, chain, lvl, 0);
@@ -882,6 +905,7 @@ pub fn sync(g: &mut Game, n: &Val) {
     for k in zeros {
         if !n.at("queue").iter().any(|q| q.at_is("kind", "slot") && q.at("what") == k) {
             s.del(&k);
+            QU::oublier(n, k.s());
         }
     }
     let p = n.get("pol");
@@ -950,7 +974,7 @@ pub const VOISINAGES: [(&str, &str, &str, &str, &[(&str, f64)]); 6] = [
 /// Les voisinages actifs pour des emplacements (tuple des (chaîne, niveau)) : nom, description, effets.
 pub fn voisinages(key: &Val) -> Vec<(&'static str, &'static str, Val)> {
     let mut q = std::collections::BTreeSet::new();
-    for cl in key.iter() { let (c, l) = cl.pair(); if l > 0i64 { q.insert(quartier_de(&c.s())); } }
+    for cl in key.iter() { let (c, l) = (cl.at(0), cl.at(1)); if l > 0i64 { q.insert(quartier_de(&c.s())); } }
     VOISINAGES.iter().filter(|v| q.contains(v.0) && q.contains(v.1))
         .map(|v| { let fx = dict! {}; for (k, x) in v.4 { fx.set(*k, &Val::from(*x)); } (v.2, v.3, fx) }).collect()
 }
@@ -964,16 +988,20 @@ pub fn bfx(n: &Val) -> Val {
     if !s.truthy() {
         return _EMPTY();
     }
-    let key = Val::tuple(s.items().into_iter().map(|(c, l)| tup![c, l]).collect());
+    // (ni en ruine ni pris par l'assiégeant ; le bonus du terrain compte dans la clé)
+    let qb = n.get("qb");
+    let entier = !n.getb("qp") && !n.getb("qr");
+    let key = Val::tuple(s.items().into_iter().filter(|(c, _)| entier || QU::sert(n, c.s()))
+        .map(|(c, l)| match if qb.truthy() { qb.get(&c) } else { Val::None } { Val::None => tup![c, l], b => tup![c, l, b] }).collect());
     let mut tot = _BFX().get(&key);
     if tot.is_none() {
         tot = dict! {};
         for cl in key.iter() {
-            let (c, lvl) = cl.pair();
+            let (c, lvl) = (cl.at(0), cl.at(1));
             if lvl > 0i64 && CHAINS().has(&c) {
                 let levels = CHAINS().at(&c).at("levels");
                 let i = if (levels.len() as i64) < lvl.i() { levels.len() as i64 } else { lvl.i() };
-                _add(&tot, &levels.at(i - 1).at("fx"), 1.0);
+                _add(&tot, &levels.at(i - 1).at("fx"), if cl.len() > 2 { 1.0 + cl.atf(2) } else { 1.0 });
             }
         }
         for (_, _, fx) in voisinages(&key) { _add(&tot, &fx, 1.0); } // (SPEC-QUARTIERS.md : les quartiers qui se répondent)
@@ -1115,13 +1143,13 @@ pub fn stab_bonus(g: &Game, n: &Val) -> f64 {
     if n.getb("pol") {
         v += pfx_cle(g, n, "stab").f();
     }
-    v
+    v + QU::humeur(g, n).0 // besoins des habitants
 }
 
 /// Python : `growth_k(g, n)`.
 // game/cities.py, lignes 438 à 439
 pub fn growth_k(g: &Game, n: &Val) -> f64 {
-    let k = 1.0 + bfx(n).get_or("grow", 0).f() + pfx_cle(g, n, "grow").f();
+    let k = 1.0 + bfx(n).get_or("grow", 0).f() + pfx_cle(g, n, "grow").f() + QU::humeur(g, n).1;
     if k > 0.2 { k } else { 0.2 }
 }
 
@@ -2107,7 +2135,7 @@ pub fn ai_build(g: &mut Game, ai: &mut AI, budget: f64, wars: &Val) -> f64 {
             };
             let cost = g.build_cost(&code, &CHAINS().at(&chain).at("levels").at(lvl - 1).at("cost"));
             let price = py::sum_v(cost.items().into_iter().map(|(k, v)| &v * &(if k == "livres" { Val::from(1) } else { Val::from(1.6) }))).f();
-            let val = _ai_value(g, ai, &n, chain.s(), lvl, m) * g.assim(&n);
+            let val = _ai_value(g, ai, &n, chain.s(), lvl, m) * g.assim(&n) + QU::envie(g, &n, chain.s());
             if val > 0.0 {
                 cands.push((val / price, n.clone(), chain, cost, price));
             }
@@ -2267,6 +2295,7 @@ pub fn node_view(g: &Game, n: &Val) -> Val {
         }
         d.set("tm", l);
     }
+    QU::vue_maitre(g, n, &d);
     if g.pending_ev.iter().any(|p| p.get("kind") == "ville" && p.get("town") == n.at("id")) {
         d.set("ev", 1);
     }

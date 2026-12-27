@@ -226,6 +226,11 @@ impl Game {
                 t_f += o.atf("fer");
                 t_b += o.atf("bois");
             }
+            let q = crate::quartiers::detourne(self, code); // quartiers occupés chez les autres
+            if q.truthy() {
+                let x = |k: &str| q.get_or(k, 0).f();
+                t_l += x("livres"); t_v += x("vivres"); t_r += x("recrues"); t_i += x("industrie"); t_f += x("fer"); t_b += x("bois");
+            }
             let tax = f.get_or("tax", 0.5).f();
             t_l *= (1.0 + self.mod_(code, "livres", 0.0)) * ai * (0.6 + 0.8 * tax);
             t_v *= (1.0 + self.mod_(code, "vivres", 0.0)) * ai;

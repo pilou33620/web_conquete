@@ -763,6 +763,7 @@ impl Game {
                     let o = node.ats("owner");
                     let fort_eff = AA::fort_eff(self, &node, &sides.at(1 - si).at("owner"));
                     fb = 1.0 + 0.35 * fort_eff + (if o != R::NEUTRAL { self.mod_(&o, "fort_bonus", 0.0) } else { 0.0 });
+                    fb *= crate::quartiers::defense_k(&node); // (SPEC-QUARTIERS.md : quartiers pris)
                     wall = 1.0 / (1.0 + 0.55 * fort_eff); // les remparts abritent les défenseurs
                 }
                 let flanc = R::STRATS_FLANC().has(ids[su].as_str());

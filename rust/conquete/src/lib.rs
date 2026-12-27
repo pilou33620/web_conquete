@@ -17,6 +17,7 @@ pub mod familles;
 pub mod fiche;
 pub mod geo;
 pub mod places;
+pub mod quartiers;
 pub mod rails;
 pub mod rules;
 pub mod serveur;

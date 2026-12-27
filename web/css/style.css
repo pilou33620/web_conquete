@@ -765,3 +765,9 @@ body.modal-diplo #proposals { display: none; }   /* (P10 : elles sont dans la fe
 .voisins .chip { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: rgba(90, 192, 112, 0.18); color: #9fe0a8; cursor: help; }
 .voisins .chip.malus { background: rgba(224, 120, 48, 0.2); color: #f0b080; }
 .slot-opt small.bonus { color: #8fd89a; }
+/* (SPEC-QUARTIERS.md) prendre une ville quartier par quartier */
+.q-prise { display: flex; gap: 6px; margin-top: 5px; }
+.q-prise .btn { text-align: left; white-space: normal; }
+.q-prise .btn:first-child { flex: 1; }
+.bon { color: #8fd89a; }
+.slot .why, .q-prise .why, .small.why { color: #ffb3a6; }
