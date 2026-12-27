@@ -1036,6 +1036,12 @@ py_const!(EPOQUES, {
     for t in crate::geo::THEATRES {
         d.update(&py::json::loads(t.epoques).unwrap_or_else(|e| panic!("epoques_{}.json : {e}", t.id)));
     }
+    // (leur étiquette dit pourquoi la ville en est là à cette date ; curve_at lit celle de la période qui commence)
+    for cv in d.values() {
+        for i in 1..cv.len() {
+            cv.at(i - 1).set(2, cv.at(i).at(2));
+        }
+    }
     d
 });
 py_const!(POP_PAYS, dict!{"ville" => _town(1.35, 1.9, "ville"), "rural" => _rural(1871, 1.4, 1.5, "plein", "plein")});

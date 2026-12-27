@@ -92,7 +92,7 @@ export default {
 
 `villes.json` : par pays, « nom français | nom GeoNames (alternatives séparées par /) ou @lat,lon | milliers d'habitants en
 1790 | étiquettes (port, arsenal, commerce, peche) | remparts 0-4 ». La première ligne est la capitale.
-`epoques.json` : `"Nom|CODE": [[année, milliers, étiquette], …]` de 1700 à 1900 ; la valeur de 1790 est celle de
+`epoques.json` : `"Nom|CODE": [[année, milliers, étiquette], …]` de 1700 à 1900 (l'étiquette dit ce qui a mené la ville là : elle vaut pour la période qui s'achève à cette date) ; la valeur de 1790 est celle de
 `villes.json`.
 
 ## Ce que l'outil vérifie (il s'arrête au premier défaut)

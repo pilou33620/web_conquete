@@ -1,5 +1,5 @@
 //! Les règles des quartiers (src/quartiers.rs) : hexagones, prise quartier par quartier, ruines, besoins, automatique, plafonds.
-use conquete::engine::Game;
+use conquete::engine::{marine as M, Game};
 use conquete::geo::{GeoMap, VERSION_FRANCE};
 use conquete::py::Val;
 use conquete::{cities as CT, dict, list, quartiers as QU, rules as R};
@@ -65,6 +65,9 @@ fn quartiers() {
     assert!(g.factions.at(camp).at("res").atf("livres") > or, "butin");
     assert!(g.node_defense_power(vid, true) < d0 * 0.95, "le centre-ville se défend moins bien");
     assert!(QU::detourne(&g, camp).get_or("livres", 0).f() > 0.0, "revenus détournés");
+    a.set("supply", 0.5);
+    g.attrition(1.0);
+    assert!(a.atf("supply") > 0.5, "l'armée se nourrit dans le quartier pris");
     while !QU::pris(&v).contains(&"eglise".to_string()) { // (une chance sur vingt d'échouer)
         a.set("qt", -100.0);
         assert!(QU::prendre(&mut g, camp, &a, "eglise", true).0);
@@ -91,4 +94,55 @@ fn quartiers() {
     QU::mois(&mut g);
     assert!(v.at("queue").iter().any(|q| v.at("qr").has(q.at("what"))), "relève ses ruines");
     assert!(cap.at("queue").len() == 0);
+}
+
+/// L'IA endettée renvoie des garnisons, mais garde un régiment dans sa capitale.
+#[test]
+fn ia_endettee_licencie() {
+    let mut g = partie();
+    let n = g.nodes.iter().find(|n| n.at("owner") == "FNI").unwrap();
+    let r = g.nodes.iter().find_map(|n| n.at("garrison").iter().next()).expect("une garnison au départ");
+    let regs: Val = (0..40).map(|i| { let x = r.copy(); x.set("id", format!("essai{i}")); x }).collect();
+    n.set("garrison", regs);
+    g.compute_income();
+    let f = g.factions.at("FNI");
+    assert!(f.at("income").at("livres") < 0i64);
+    QU::mois(&mut g);
+    assert_eq!(n.at("garrison").len(), 40, "pas de dette : personne ne part");
+    f.at("res").set("livres", -500);
+    QU::mois(&mut g);
+    assert!((1..40).contains(&n.at("garrison").len()));
+    g.compute_income();
+    assert!(f.at("income").at("livres") > 0i64 || n.at("garrison").len() == 1);
+
+    // les prises de guerre partent avant les garnisons ; la flotte vidée disparaît
+    let reste = n.at("garrison").len();
+    let (guerre, commerce) = (Val::from("essai_g"), Val::from("essai_c"));
+    for (id, ordre) in [(&guerre, "garde"), (&commerce, "commerce")] {
+        let fl = dict! {"id" => id, "owner" => "FNI", "x" => 0, "y" => 0, "navires" => dict! {}, "pv" => dict! {}, "ordre" => ordre, "bord" => Val::None};
+        (0..60).for_each(|_| M::ajouter(&fl, "fregate", 1.0));
+        g.flottes.set(id, fl);
+    }
+    g.compute_income();
+    f.at("res").set("livres", -500);
+    QU::mois(&mut g);
+    assert_eq!(M::nb_navires(&g.flottes.at(&commerce)), 60);
+    let partis = 60 - g.flottes.get(&guerre).truthy().then(|| M::nb_navires(&g.flottes.at(&guerre))).unwrap_or(0);
+    assert!(partis > 0);
+    assert!(partis == 60 || n.at("garrison").len() == reste, "les garnisons ne partent qu'après les navires");
+}
+
+/// Une guerre civile qui éclate juste après le calcul des revenus (refait au plus une fois par jour à plus de cinq camps) :
+/// le camp rebelle a les siens avant de tenir ses comptes.
+#[test]
+fn camp_rebelle_ne_en_cours_de_journee() {
+    let mut g = partie();
+    g.step(0.1);
+    for n in g.nodes.iter().filter(|n| n.at("owner") == "neutre").take(5) {
+        n.set("owner", "FNI");
+        n.set("stab", 0.1);
+    }
+    g._income_t = g.t;
+    conquete::engine::politique::guerre_civile(&mut g, "FNI", "peuple", "republique").expect("pas de guerre civile");
+    g.step(0.1);
 }

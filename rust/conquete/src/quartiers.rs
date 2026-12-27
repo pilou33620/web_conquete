@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use crate::cities as CT;
-use crate::engine::Game;
+use crate::engine::{marine as M, Game};
 use crate::py::{self, Val};
 use crate::{dict, list};
 use crate::rules as R;
@@ -209,6 +209,14 @@ pub fn pris(n: &Val) -> Vec<String> {
     }
     let Some(by) = siege_par(n) else { return vec![] };
     qp.items().into_iter().filter(|(_, o)| *o == by.as_str()).map(|(c, _)| c.string()).collect()
+}
+/// L'armée assiège une ville dont elle tient un quartier debout : elle y loge et s'y nourrit (un quartier brûlé ne nourrit personne).
+pub fn loge(g: &Game, a: &Val) -> bool {
+    if !actif(g) || a.at("at_node").is_none() {
+        return false;
+    }
+    let n = g.nodes.at(a.at("at_node"));
+    siege_par(&n).is_some_and(|o| a.at("owner") == o.as_str()) && pris(&n).iter().any(|c| !ruine(&n, c))
 }
 pub fn ruine(n: &Val, chain: &str) -> bool {
     n.has("qr") && n.at("qr").has(chain)
@@ -541,6 +549,45 @@ fn conduire(g: &mut Game, code: &str, n: &Val, budget: f64) -> f64 {
     if (if rep { reparer(g, code, nid, &c) } else { CT::slot_build(g, code, nid, &c) }).0 { prix } else { 0.0 }
 }
 
+/// Un camp de l'IA endetté dont les comptes plongent encore désarme ses navires (les prises de guerre s'entassent ; pas ceux
+/// qui commercent, se battent ou portent une armée), puis renvoie ses garnisons, les plus chers d'abord, jusqu'à dégager de
+/// quoi rembourser (un dixième du revenu brut) ; la capitale garde un régiment. (Les armées en campagne, elles, désertent : attrition.)
+fn licencier(g: &mut Game, code: &str) {
+    let f = g.factions.at(code);
+    let net = f.at("income").atf("livres");
+    if f.at("res").atf("livres") >= 0.0 || net >= 0.0 {
+        return;
+    }
+    let mut manque = 0.1 * f.get_or("_gross_livres", 0).f() - net;
+    let k = 1.0 + g.mod_(code, "upkeep", 0.0);
+    for f in g.flottes.values().into_iter().filter(|f| f.at("owner") == code && f.get("ordre") != "commerce" && !f.getb("bataille") && !M::armee_a_bord(f).truthy()) {
+        let cout = |t: &str| k * R::NAVIRES().at(t).atf("entretien");
+        let mut l = M::liste(&f);
+        l.sort_by(|a, b| cout(&b.0).partial_cmp(&cout(&a.0)).unwrap());
+        let partis: Vec<_> = l.into_iter().map(|(t, i, _)| (t, i)).take_while(|(t, _)| { let encore = manque > 0.0; manque -= if encore { cout(t) } else { 0.0 }; encore }).collect();
+        M::retirer(&f, &partis);
+        if M::nb_navires(&f) == 0 {
+            M::supprimer(g, &f);
+        }
+    }
+    let cap = g.capital_of(code);
+    let mut l: Vec<(f64, Val, Val)> = vec![];
+    for n in g.owned_nodes(code).iter().filter(|n| !n.atb("siege")) {
+        let mut regs: Vec<_> = n.at("garrison").iter().map(|r| (k * R::UNITS().at(r.at("type")).atf("upkeep_l") * r.atf("n") / 100.0, n.clone(), r)).collect();
+        regs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        l.extend(regs.into_iter().skip((n.at("id") == cap) as usize));
+    }
+    l.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+    for (solde, n, r) in l {
+        if manque <= 0.0 {
+            break;
+        }
+        manque -= solde;
+        n.set("garrison", n.at("garrison").iter().filter(|x| x.at("id") != r.at("id")).collect::<Val>());
+    }
+    g._dirty_income = true;
+}
+
 /// Chaque mois : les assiégeants des autres camps avancent d'un quartier (le joueur choisit les siens), les garnisons en reprennent, les villes en automatique bâtissent.
 pub fn mois(g: &mut Game) {
     if !actif(g) || g.over.truthy() {
@@ -582,6 +629,9 @@ pub fn mois(g: &mut Game) {
             continue;
         }
         let moi = code == humain;
+        if !moi {
+            licencier(g, &code);
+        }
         let mut budget = ((f.at("res").atf("livres") - 200.0) * 0.35).max(0.0);
         let mut faits = 0;
         for n in py::sorted_by_key(g.owned_nodes(&code).vec(), |n| -n.atf("pop")) {

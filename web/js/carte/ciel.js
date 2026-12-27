@@ -57,7 +57,7 @@ export class Ciel {
       const b = document.createElement('button');
       b.className = 'zb'; b.type = 'button'; b.dataset.h = h;
       b.setAttribute('aria-label', NOM_H[h]); b.title = `Heure : ${NOM_H[h].toLowerCase()}`;
-      b.style.width = b.style.height = '34px';
+      b.style.width = b.style.height = window.matchMedia?.('(pointer: coarse)').matches ? '44px' : '34px';
       b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE_H[h]}</svg>`;
       b.addEventListener('click', () => { setHeure(h); maj(); });
       box.appendChild(b);

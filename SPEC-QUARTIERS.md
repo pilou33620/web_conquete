@@ -45,13 +45,15 @@ deux cartes (`actif`) : l'Aquitaine et les théâtres seuls gardent leurs règle
 - **Prendre une ville** : l'assaut du centre-ville fait tomber toute la ville, mais elle est ravagée et en colère. Quartier par quartier (un par
   armée et par tour), chaque prise donne un butin, détourne les revenus du quartier et retire 10 % à la défense du centre (50 % au
   plus) ; la moitié des quartiers prise, la ville tombe intacte. Un quartier peut être brûlé : double butin, mais une ruine à relever.
+  L'armée qui tient un quartier debout s'y nourrit (`loge`) : sans cela, prendre une ville par morceaux l'affamait en deux mois.
 - **Le terrain compte** : manufactures près d'une rivière +25 %, port au bord de l'eau et marché près d'une rivière +15 %, caserne sur les
   collines +20 %, marais −20 %… Le joueur choisit l'hexagone (en or : bon terrain), collé à la ville ou à l'un de ses quartiers.
 - **Habitants** : trois besoins par ville (vivres, foi et soins, travail), qui jouent sur l'ordre public et la croissance.
 - **Mode automatique** : par défaut pour toutes les villes sauf la capitale ; la ville relève ses ruines, comble ses besoins, suit sa politique,
   sans dépasser le niveau 2, deux chantiers par mois et 35 % du trésor.
 - **Limite de construction** (`PALIERS`) : bourg 1 quartier, ville 2, grande ville 3, métropole 4, et 2 de plus pour une capitale.
-- **Les IA** jouent les mêmes règles : leurs sièges avancent d'un quartier par mois.
+- **Les IA** jouent les mêmes règles : leurs sièges avancent d'un quartier par mois. Endettées et en perte, elles désarment leurs
+  navires puis renvoient des garnisons (`licencier`) ; avant, des camps traînaient plus de 100 000 livres de dette pendant des décennies.
 - Commandes : `quartier`, `slot_cases`, `slot_repair`, `ville_auto` ; vue : `qs`, `qd` (places), `qo`, `qf` (armées), `bes`, `auto`, `qb`,
   `qrc` (ses villes). Essai : `rust/conquete/tests/quartiers.rs`.
 

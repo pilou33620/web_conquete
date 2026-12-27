@@ -719,6 +719,7 @@ pub fn guerre_civile(g: &mut Game, code: &str, classe: &str, regime: &str) -> Op
     g.recompute_mods(&r);
     g.recompute_mods(code);
     g._dirty_income = true;
+    g._income_t = f64::NEG_INFINITY; // (tout de suite, sans attendre le lendemain : le camp neuf n'a pas encore de revenus)
     let gn = g.geo.nodes.at(siege.at("id"));
     let t = format!(
         "Guerre civile {} : la révolution l'emporte à {} ; {} prend {} et proclame la {}.",

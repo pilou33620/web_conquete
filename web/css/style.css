@@ -506,6 +506,7 @@ table.grid.vl-tab td:first-child, table.grid.vl-tab th:first-child { text-align:
   .tb-speed button { width: 40px; height: 36px; }
   .icon-btn { width: 44px; height: 44px; }
   #panel .close { width: 40px; height: 40px; }
+  .linkish { min-height: 40px; }
   .reg { padding: 8px 8px; grid-template-columns: 26px 26px 1fr 70px; }
   .reg input { width: 22px; height: 22px; }
   #bubble { min-width: 230px; gap: 7px; padding: 10px; }

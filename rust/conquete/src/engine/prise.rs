@@ -554,7 +554,7 @@ impl Game {
             }
             if friendly_land {
                 a.set("supply", py_min(1.0, &a.at("supply") + 0.3 * dt));
-            } else if a.at("depot").is_some() {
+            } else if a.at("depot").is_some() || crate::quartiers::loge(self, &a) {
                 a.set("supply", py_min(1.0, &a.at("supply") + 0.15 * dt));
             } else {
                 let k = if season == "hiver" { 1.8 } else if season == "été" || season == "automne" { 0.6 } else { 1.0 };

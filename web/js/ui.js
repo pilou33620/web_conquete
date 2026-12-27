@@ -977,9 +977,9 @@ export class UI {
         const r = neuf && P && ns.bes ? await this.api.post('/api/cmd', { cmd: 'slot_cases', node: sel.id, chain: d.v }).catch(() => null) : null;
         if (r?.ok && r.cases.length) {
           this.placement = { node: sel.id, chain: d.v, ks: r.cases.map(c => c[0]) }; P.surligner(r.cases);
-          // (la vue se cale sur ces hexagones, à droite du panneau)
+          // (la vue se cale sur ces hexagones, à droite du panneau et au-dessus des boutons d'heure)
           const pts = this.placement.ks.map(k => P.N.g.liste[k]), moy = q => pts.reduce((s, p) => s + p[q], 0) / pts.length, { z } = this.map.cam;
-          this.map.moveTo(moy('gx') - (this.map.vw > 900 ? 190 / z : 0), moy('gy'), z);
+          this.map.moveTo(moy('gx') - (this.map.vw > 760 ? 190 / z : 0), moy('gy') + this.map.vh * 0.15 / z, z);
           const [, b, w] = r.cases[0];
           this.toast(`Touchez un hexagone allumé pour y bâtir (ailleurs : annuler).${b > 0 ? ` En or, le meilleur terrain : ${w.toLowerCase()}, +${Math.round(b * 100)} %.` : ''}`); break;
         }
@@ -1465,7 +1465,7 @@ export class UI {
   quartiersAPrendre(a) {
     if (!a.qo) return '';
     const gn = this.md.nodes[a.n], ns = this.st.nodes[a.n], qd = ns.qd || 0;
-    let h = `<div class="section-t">Quartiers de ${esc(gn.name)}</div><div class="muted small">Chaque quartier pris affaiblit le centre-ville de 10 % et vous rapporte. La moitié des quartiers prise, la ville tombera intacte.${qd ? ` <b>Défense du centre-ville : −${qd} %.</b>` : ''}</div>`;
+    let h = `<div class="section-t">Quartiers de ${esc(gn.name)}</div><div class="muted small">Chaque quartier pris affaiblit le centre-ville de 10 %, vous rapporte, et nourrit l’armée tant qu’il est debout. La moitié des quartiers prise, la ville tombera intacte.${qd ? ` <b>Défense du centre-ville : −${qd} %.</b>` : ''}</div>`;
     if (!a.qo.length) return h + `<div class="small">${ns.qs?.length ? 'Tous les quartiers sont à vous : il ne reste que le centre-ville.' : 'Un bourg sans quartier : seul le centre est à prendre.'}</div>`;
     const dis = a.qf ? 'disabled title="Un seul quartier par armée et par tour"' : '';
     for (const [k, p, butin] of a.qo) {
@@ -1521,7 +1521,7 @@ export class UI {
         h += sl.length >= sn ? `<div class="warnline">Plus d’emplacement libre : agrandissez la ville ou démolissez un bâtiment.</div>`
           : `<div class="small muted">Emplacement libre : choisissez une chaîne de bâtiments.</div>`;
         if (sl.length < sn) h += `<div class="slot-opts">${opts.map(c => this.slotBtn(gn, ns, c, qFull,
-          `${this.slotName(gn, c.id, 1)}${c.max > 1 ? ` — ${c.nom.toLowerCase()}` : ''}`, c.bat, this.slotSel.chain === c.id)).join('')}</div>`;
+          `${this.slotName(gn, c.id, 1)}${c.max > 1 && c.nom !== this.slotName(gn, c.id, 1) ? ` — ${c.nom.toLowerCase()}` : ''}`, c.bat, this.slotSel.chain === c.id)).join('')}</div>`;
       } else {
         const [k, lvl] = s, ch = C.chains[k], c = vue(k);
         h += `<div><b>${esc(this.slotName(gn, k, lvl || 1))}</b> <span class="muted small">${ch.levels.length > 1 ? `${esc(ch.name)}, ${lvl ? `niveau ${lvl} / ${ch.levels.length}` : 'en chantier'}` : lvl ? 'construit' : 'en chantier'}</span></div>`;

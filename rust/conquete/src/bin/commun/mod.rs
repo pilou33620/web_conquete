@@ -128,8 +128,8 @@ pub fn joueur_defaut(geo: i64) -> String {
 
 /// Le camp du joueur rayé de la carte : le monde continue, vu d'un autre camp en vie (tous joués par les IA).
 pub fn carry_on(g: &mut Game) -> bool {
-    if !(g.over.is_dict() && g.over.get("result") == "defaite") {
-        return false;
+    if !(g.over.is_dict() && g.over.get("result") == "defaite") || g.date(&Val::None).year >= 1900 {
+        return false; // (1900 : la fin du siècle, pas une élimination)
     }
     let mut alive: Vec<Val> = g.factions.keys().into_iter().filter(|c| g.factions.at(c).atb("alive")).collect();
     alive.sort_by(|a, b| a.s().cmp(b.s()));
