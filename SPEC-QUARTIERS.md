@@ -58,7 +58,7 @@ deux cartes (`actif`) : l'Aquitaine et les théâtres seuls gardent leurs règle
 - **Limite de construction** (`PALIERS`) : bourg 1 quartier, ville 2, grande ville 3, métropole 4, et 2 de plus pour une capitale.
 - **Les IA** jouent les mêmes règles : leurs sièges avancent d'un quartier par mois. Endettées et en perte, elles désarment leurs
   navires puis renvoient des garnisons (`licencier`) ; avant, des camps traînaient plus de 100 000 livres de dette pendant des décennies.
-  Trop riches (au-delà de trois trésors de guerre), elles dépensent un quart du surplus par mois en faste (`faste`), et la caisse d'épargne ne
+  Trop riches (au-delà d'un trésor de guerre et demi), elles dépensent un quart du surplus par mois en faste (`faste`), et la caisse d'épargne ne
   rapporte que sur 50 000 livres au plus (joueur compris) : sinon une IA finissait avec 2,4 millions de livres.
 - Commandes : `quartier`, `slot_cases`, `slot_repair`, `ville_auto` ; vue : `qs`, `qd` (places), `qo`, `qf` (armées), `bes`, `auto`, `qb`,
   `qrc` (ses villes). Essai : `rust/conquete/tests/quartiers.rs`.

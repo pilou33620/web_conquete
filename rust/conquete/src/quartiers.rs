@@ -549,10 +549,10 @@ fn conduire(g: &mut Game, code: &str, n: &Val, budget: f64) -> f64 {
     if (if rep { reparer(g, code, nid, &c) } else { CT::slot_build(g, code, nid, &c) }).0 { prix } else { 0.0 }
 }
 
-/// Un camp de l'IA qui n'a plus rien à bâtir ni à lever mène grand train : au-delà de trois trésors de guerre, un quart du
+/// Un camp de l'IA qui n'a plus rien à bâtir ni à lever mène grand train : au-delà d'un trésor de guerre et demi, un quart du
 /// surplus part chaque mois (sans cela, des IA dormaient sur des millions de livres, à prendre par un simple traité).
 pub fn faste(g: &mut Game, code: &str) {
-    let Some(garde) = g.ais.get(code).and_then(Option::as_ref).map(|ai| 3.0 * ai.reserve(g)) else { return };
+    let Some(garde) = g.ais.get(code).and_then(Option::as_ref).map(|ai| 1.5 * ai.reserve(g)) else { return };
     let r = g.factions.at(code).at("res");
     r.dec("livres", 0.25 * (r.atf("livres") - garde).max(0.0));
 }
