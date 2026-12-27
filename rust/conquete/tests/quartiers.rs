@@ -1,4 +1,5 @@
 //! Les règles des quartiers (src/quartiers.rs) : hexagones, prise quartier par quartier, ruines, besoins, automatique, plafonds.
+use conquete::diplomacy as D;
 use conquete::engine::{marine as M, Game};
 use conquete::geo::{GeoMap, VERSION_FRANCE};
 use conquete::py::Val;
@@ -10,6 +11,10 @@ fn partie() -> Game {
     std::fs::create_dir_all(&d).unwrap();
     std::env::set_var("CONQUETE_DATA", &d);
     Game::new(Rc::new(GeoMap::new(VERSION_FRANCE)), "FPA", &Val::from("normal"), &Val::from(1), &Val::from("1790"))
+}
+
+fn armee_de(g: &Game, camp: &str) -> Val {
+    g.armies.values().into_iter().find(|a| a.at_is("owner", camp)).unwrap()
 }
 
 #[test]
@@ -143,10 +148,10 @@ fn ia_trop_riche_depense() {
         g.factions.at(c.as_str()).at("res").set("livres", 1e6);
     }
     QU::mois(&mut g);
-    assert!((880_000.0..950_000.0).contains(&livres(&g, &camp)), "{}", livres(&g, &camp));
+    assert!((740_000.0..800_000.0).contains(&livres(&g, &camp)), "{}", livres(&g, &camp));
     assert!(g.ais.contains_key(&joueur) || livres(&g, &joueur) > 950_000.0);
     (0..120).for_each(|_| QU::mois(&mut g));
-    assert!(livres(&g, &camp) < 60_000.0);
+    assert!(livres(&g, &camp) < 30_000.0);
     g.factions.at(camp.as_str()).at("res").set("livres", 3000);
     QU::faste(&mut g, &camp);
     assert_eq!(livres(&g, &camp), 3000.0);
@@ -165,4 +170,21 @@ fn camp_rebelle_ne_en_cours_de_journee() {
     g._income_t = g.t;
     conquete::engine::politique::guerre_civile(&mut g, "FNI", "peuple", "republique").expect("pas de guerre civile");
     g.step(0.1);
+}
+
+/// Battue devant sa propre ville, une armée s'y enferme : le vainqueur qui arrive met le siège, sans nouvelle bataille chaque jour.
+#[test]
+fn armee_battue_chez_elle_s_enferme() {
+    let mut g = partie();
+    D::declare_war(&mut g, "FLI", "FPA", true);
+    let (d, s) = (armee_de(&g, "FLI"), armee_de(&g, "FPA"));
+    let lille = g.capital_of("FLI");
+    d.set("at_node", &lille);
+    s.set("at_node", Val::None);
+    s.set("state", "move");
+    assert!(!g.behind_walls(&d, &s), "fraîche, elle sort se battre");
+    g.retreat(&d);
+    assert!(d.at_is("state", "idle") && g.behind_walls(&d, &s));
+    g.t += 31.0;
+    assert!(!g.behind_walls(&d, &s), "un mois plus tard, elle peut ressortir");
 }

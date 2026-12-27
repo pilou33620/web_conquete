@@ -269,6 +269,10 @@ impl Game {
     pub fn behind_walls(&self, d: &Val, s: &Val) -> bool {
         let nid = d.at("at_node");
         let (ds, ss) = (d.at("state"), s.at("state"));
+        // (quartiers.rs : battue devant sa propre place, elle s'y enferme un mois ; sinon elle se rebattait chaque jour en rase campagne)
+        if ds == "idle" && nid.is_some() && self.t < d.get_or("enferme", -1.0).f() {
+            return self.friendly(&d.ats("owner"), &self.nodes.at(&nid).ats("owner"));
+        }
         if nid.is_none() || !(ds == "idle" || ds == "siege") || ss == "move" || ss == "retreat" {
             return false;
         }
@@ -1473,6 +1477,9 @@ impl Game {
         };
         if a.at("at_node") == goal {
             a.set("state", "idle");
+            if crate::quartiers::actif(self) {
+                a.set("enferme", self.t + 30.0);
+            }
             return;
         }
         a.set("mode", "route");
