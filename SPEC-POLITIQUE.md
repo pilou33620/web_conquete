@@ -101,9 +101,10 @@ donnée. **Coût** : chaque module ne ralentit pas le tour des IA de plus de 10 
 - **France et Monde (cartes à quartiers)** : les idées nouvelles (`idees`, de 1750 à 1789, puis de moins en moins après 1870) montent le peuple
   contre la monarchie absolue et la noblesse contre la république ; un impôt léger n'apaise que de moitié (`POL_IMPOT_LEGER`) ; un trésor vide
   fâche les deux classes (`POL_RUINE`) ; émeutes à 62 et révolution à 70 au lieu de 70 et 80 (`seuils`), dix ans de répit au lieu de deux après une révolution. L'IA a un agent de plus par type
-  toutes les 40 places. Les autres cartes gardent leurs réglages. Mesuré le 27/12/2026 (France, 1700-1900, graine 3, tous les camps
-  joués par l'IA) : 25 révolutions dont 8 guerres civiles, aucune avant ces réglages ; trésor médian de 850 à 9 000 livres, au plus
-  97 000 (le plus grand camp, six mois de revenus) ; 88 prêtres formés, surtout employés à apaiser les villes.
+  toutes les 40 places. Les autres cartes gardent leurs réglages. Mesuré le 27/12/2026, tous les
+  camps joués par l'IA. France 1700-1900 (graine 3) : 26 révolutions dont 7 guerres civiles, aucune avant ces réglages ; trésor médian de
+  1 100 à 8 600 livres, 30 000 au plus aux dates relevées ; 115 prêtres formés. Monde dès 1790 (graines 3 et 4, 15 et 12 ans) : 11 et 4
+  révolutions, trésor médian de 30 000 livres (40 000 avant), 134 000 au plus (187 000 avant).
 - **IA** (`ai/politique.rs`) : règle ses impôts par classe, nomme des ministres compétents, réprime ou cède selon sa
   personnalité.
 - **Vue** : `me.politique` complet, résumé (`regime`, mécontentements) pour les autres camps ; commandes `{cmd:
