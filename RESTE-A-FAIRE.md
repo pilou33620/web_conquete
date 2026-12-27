@@ -12,8 +12,8 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
   32 parties de 50 ans, 2 à 5 h sur 8 à 16 cœurs ; `--rapide` pour un essai), puis donner
   `equilibre/resume-<date>.json` à l'assistant pour les réglages. Le lanceur Windows et le téléchargement de
   l'exécutable n'ont pas encore été essayés pour de vrai.
-- Points déjà repérés à régler : révolutions des IA très rares hors des dates historiques ; l'IA recrute peu de prêtres
-  (2 contre 64 diplomates en Europe sur l'essai rapide) et garde au plus 2 agents par type ; seuils des ultimatums et
+- Points déjà repérés à régler, hors France et Monde (déjà réglés, SPEC-POLITIQUE) : révolutions des IA très rares hors des
+  dates historiques ; l'IA recrute peu de prêtres (2 contre 64 diplomates en Europe) et garde au plus 2 agents par type ; seuils des ultimatums et
   valeur des clauses diplomatiques ; équilibre des navires jamais mesuré sur une longue partie.
 
 ## 3. Moteur : manques connus
