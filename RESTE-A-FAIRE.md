@@ -36,9 +36,8 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
 
 ## 4. Page et rendu (web_engine_3D d'abord, règle du joueur)
 
-- **Villes d'Inde et d'Orient** : un seul style indien, un ottoman et un maghrébin de 1700 à 1899 (`styleDe`) ; les vignettes du
-  panneau de la place restent européennes.
-- **Rivières en mer** : au débouché (Constantinople), un ruban bleu foncé de rivière se voit sous l'eau claire de la baie.
+- **Villes d'Inde et d'Orient** : un seul style indien, un ottoman et un maghrébin de 1700 à 1899 (`styleDe`) ; dans le
+  panneau de la place, deux chaînes d'un même quartier (paroisse et hospice) y ont la même vignette : celle du quartier.
 - **Carte** : noms des chenaux des Grands Lacs (Sainte-Marie, Sainte-Claire, Détroit) ; petits lacs étroits devenus de
   la terre aux niveaux 4 et 8 cases (vérifier Finlande et Canada) ; quelques traits sur le ruban du Saint-Laurent de très
   près ; lagune de Venise et rades bretonnes plus petites qu'une case de 5 km.
@@ -53,7 +52,8 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
 
 ## 5. Mesures à faire sur le vrai matériel
 
-- Raspberry Pi et iPad : fluidité réelle (tout a été mesuré en simulation, processeur ralenti, sans carte graphique),
+- Raspberry Pi et iPad : fluidité réelle (tout a été mesuré en simulation, processeur ralenti, sans carte graphique ; mise en page et
+  gestes de l'iPad essayés en simulation le 27/12/2026 à 1180 × 746, 1133 × 670 et 820 × 1106),
   seuils de la qualité automatique (55 / 36 ms), temps du tour des IA, ouverture de la carte Monde.
 
 ## 6. Plus tard : ce qui manque encore pour ressembler à Empire Total War (hors graphismes)
@@ -62,7 +62,8 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
   hexagones suffirait) — retirées le 17/11/2026 par décision du joueur : à lui de trancher.
 - **Batailles navales dirigées par le joueur.**
 - **Variété des unités** (gardes, régiments nationaux, unités propres à chaque pays, cartes d'unité, chevrons).
-- **Objectifs de campagne** (régions à tenir avant une date, campagne courte ou longue, épisodes historiques).
+- **Objectifs de campagne** (`objectifs.rs`, faits le 27/12/2026) : seuils mesurés en France (en campagne courte, 5 à 6 camps d'IA sur 13
+  réussissent) ; sur le Monde, quatre ans seulement ; les IA n'ont pas d'objectifs et ne cherchent pas à empêcher les vôtres.
 - **Finition de l'interface** (encyclopédie, infobulles, raccourcis, conseiller) et **son / musique** (à vérifier).
 
 ## Pour les prochaines sessions

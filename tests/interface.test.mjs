@@ -333,3 +333,14 @@ test('la ligne d’un régiment ennemi photographié montre ses manœuvres (posi
   assert.match(html, /Feu de rang/);
   assert.doesNotMatch(html, /à moderniser/, 'le retard d’un ennemi ne se voit pas');
 });
+
+test('objectifs de campagne : atteints, manqués, en cours, et la campagne libre', () => {
+  const ui = Object.create(UI.prototype), o = (txt, etat, plus = {}) => ({ id: 'x', txt, an: 1750, etat, ou: '', ...plus });
+  ui.st = {};
+  assert.match(ui.objectifsModal()[0], /Sans objectif/);
+  ui.st.but = { duree: 'courte', fin: 1750, etat: '', faut: 3, liste: [o('Tenir <b>4</b> places', 'fait'), o('Prendre Riga', 'manque'), o('Avoir 3 villes', '', { ou: '1 / 3' }), o('La paix', '', { an: 1815, jour: true })] };
+  const [h, sig] = ui.objectifsModal();
+  assert.ok(h.includes('1 / 4') && h.includes('atteint') && h.includes('manqué') && h.includes('1 / 3') && h.includes('jugé au 1er janvier 1815') && !h.includes('<b>4</b>'));
+  ui.st.but.etat = 'reussi';
+  assert.ok(ui.objectifsModal()[0].includes('Campagne réussie') && ui.objectifsModal()[1] !== sig);
+});

@@ -739,7 +739,9 @@ impl App {
                 return inconnu();
             }
             let seed = if body.getb("seed") { _int(&body.at("seed")).map(Val::from).unwrap_or(Val::None) } else { Val::None };
-            self.game = Some(Box::new(Game::new(geo.clone(), dept.s(), &body.get_or("difficulty", "normal"), &seed, &body.get_or("scenario", "1790"))));
+            let mut g = Game::new(geo.clone(), dept.s(), &body.get_or("difficulty", "normal"), &seed, &body.get_or("scenario", "1790"));
+            crate::objectifs::poser(&mut g, &body.get_or("but", "libre").string()); // (campagne courte, longue ou libre)
+            self.game = Some(Box::new(g));
             return json_(dict! {"ok" => true, "geo" => geo.version}, 200);
         }
         if path == "/api/cmd" {

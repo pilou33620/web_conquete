@@ -75,6 +75,9 @@ pub fn to_dict(g: &mut Game) -> Val {
     if g.commerce.truthy() {
         d.set("commerce", &g.commerce); // (SPEC-EMPIRE, module 7)
     }
+    if g.but.truthy() {
+        d.set("but", &g.but); // (objectifs.rs) les objectifs de campagne
+    }
     if g.agents.truthy() {
         d.set("agents", &g.agents); // (SPEC-POLITIQUE, module 4)
     }
@@ -257,6 +260,7 @@ pub fn from_dict(geo: Rc<GeoMap>, d: &Val) -> Result<Game, String> {
     g.flottes = d.get_or("flottes", dict! {}); // (SPEC-EMPIRE, module 2) : une sauvegarde d'avant n'en a pas
     g.navales = d.get_or("navales", dict! {});
     g.commerce = d.get_or("commerce", dict! {}); // (SPEC-EMPIRE, module 7)
+    g.but = d.get("but");
     g.agents = d.get_or("agents", dict! {}); // (SPEC-POLITIQUE, module 4) : une sauvegarde d'avant n'en a pas
     g.diplo = d.at("diplo").iter().map(|e| ((e.ats(0), e.ats(1)), e.ats(2))).collect();
     g.rng = Random::new(g.seed + py::int(g.t * 1000.0));
@@ -1118,6 +1122,7 @@ pub fn player_state(g: &mut Game, since: i64) -> Val {
     out.set("tour", TT::view(g));
     crate::engine::marine::vue(g, &out, &*seen); // flottes, blocus, batailles navales (SPEC-EMPIRE, module 2)
     crate::engine::commerce::vue(g, &out, &*seen); // comptoirs, routes commerciales, marché, traversées (SPEC-EMPIRE, module 7)
+    crate::objectifs::vue(g, &out);
     crate::engine::agents::vue(g, &out, &*seen); // les agents (SPEC-POLITIQUE, module 4)
     // les routes que la crue coupe (pendant la crue seulement) : [arête, début, fin] des tronçons noyés, en km
     // le long du tracé

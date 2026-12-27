@@ -514,11 +514,20 @@ export class Plateau {
     e.scene.add(this.liseres);
   }
 
+  // la maille d'un quartier seul, hors de la carte
+  maquette(type, v) {
+    const T = X.THREE, m = e.buildings.model(type, v), mesh = new T.Group();
+    this.vigMat ||= new T.MeshLambertMaterial({ vertexColors: true });
+    for (const o of ['body', 'win']) { const g = m._geo ? m._geo[o] : m[o].empty ? null : m[o].build(); if (g) mesh.add(new T.Mesh(g, this.vigMat)); }
+    return mesh;
+  }
   // la vignette d'un bâtiment (clé web_engine) pour le panneau de la place : une image (data: PNG à fond transparent)
   // rendue par le moteur dans une cible hors écran, et gardée ; null tant que le plateau n'est pas prêt,
   // undefined pour « plus tard » : deux nouvelles par tranche de 50 ms, la liste des chaînes se remplit sans figer la page
-  vignette(cle, couleur = NEUTRE, an = 1700) {
-    const epoque = epoqueDe(an), k = `${cle}|${couleur}|${epoque}`;
+  // (en Inde et en Orient, le quartier du pays que la chaîne bâtit sur la carte, à son niveau : les bâtiments du catalogue sont d'Europe)
+  vignette(cle, couleur = NEUTRE, an = 1700, n = null, chaine = null, niv = 1) {
+    const epoque = epoqueDe(an), pays = n ? styleDe(this.mp.m, n, epoque) : epoque, type = `${pays}_q_${QUARTIER_DE[chaine]}`;
+    const local = pays !== epoque && X.CATALOG[type], v = Math.min(3, Math.max(1, niv)) - 1, k = local ? `${type}|${v}` : `${cle}|${couleur}|${epoque}`;
     if (this.vignettes.has(k)) return this.vignettes.get(k);
     if (!this.fen) return null;
     const now = performance.now();
@@ -531,9 +540,9 @@ export class Plateau {
       const cible = new T.WebGLRenderTarget(px, px, { samples: 4 }); cible.texture.colorSpace = T.SRGBColorSpace;
       this.vigScene = { sc, cam: new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 50), cible, pix: new Uint8Array(px * px * 4) };
     }
-    const { sc, cam, cible, pix } = this.vigScene, { mesh } = X.M.maillageBatiment({ cle, couleur, epoque });
+    const { sc, cam, cible, pix } = this.vigScene, mesh = local ? this.maquette(type, v) : X.M.maillageBatiment({ cle, couleur, epoque }).mesh;
     sc.add(mesh);
-    const bb = new T.Box3().setFromObject(mesh), c = bb.getCenter(new T.Vector3()), R = bb.getSize(new T.Vector3()).length() / 2 * 0.9;
+    const bb = new T.Box3().setFromObject(mesh), c = bb.getCenter(new T.Vector3()), t = bb.getSize(new T.Vector3()), R = local ? t.x * 0.34 : t.length() / 2 * 0.9;   // (un quartier : cadré sur son cœur, où est son grand sujet)
     Object.assign(cam, { left: -R, right: R, top: R, bottom: -R });
     cam.position.copy(c).add(new T.Vector3(1, 0.85, 1.25).setLength(20)); cam.lookAt(c); cam.updateProjectionMatrix();
     const fond = r.getClearAlpha(), fondC = r.getClearColor(new T.Color());

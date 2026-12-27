@@ -300,6 +300,8 @@ pub struct Game {
     pub nodes: Val,
     /// Identifiant de l'époque en cours (R::ERAS()) ; None dans une très ancienne sauvegarde (check_era le pose).
     pub era_id: Val,
+    /// Les objectifs de campagne (objectifs.rs) ; vide : campagne libre.
+    pub but: Val,
     /// décisions qui attendent le joueur
     pub pending_ev: Val,
     /// tour par tour, mois par mois (game/turns.py) ; None le temps d'un chargement (TT.migrate le pose)
@@ -394,6 +396,7 @@ impl Game {
             factions: dict! {},
             nodes: list![],
             era_id: Val::None,
+            but: Val::None,
             pending_ev: list![],
             tour: Val::None,
             rails: dict! {},

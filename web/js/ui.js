@@ -54,6 +54,13 @@ function relLabel(r) {
   return 'Amical';
 }
 
+// les campagnes de l'écran de départ (objectifs.rs)
+const CAMPAGNES = {
+  courte: ['Courte', '50 ans, 4 objectifs, 3 à réussir. La partie continue ensuite.'],
+  longue: ['Longue', '100 ans, 4 objectifs plus durs, 3 à réussir. La partie continue ensuite.'],
+  libre: ['Libre', 'Sans objectif : prenez toutes les capitales, ou soyez le plus prestigieux fin 1899.'],
+};
+
 export class UI {
   constructor(map, rules, mapData, api) {
     this.map = map; this.rules = rules; this.md = mapData; this.api = api;
@@ -71,6 +78,7 @@ export class UI {
     this.pressing = false;
     this.startDept = null;
     this.startDiff = 'normal';
+    this.startBut = 'courte';
     this.startScen = (rules.scenario_order || ['1790'])[0];
     this.btSuivies = new Set();    // les batailles dont le joueur a choisi la stratégie : leur résultat s'ouvre à la fin
     this.overShown = false;
@@ -109,7 +117,7 @@ export class UI {
     this.$('btn-menu').innerHTML = ICON.menu;
     this.$('btn-menu').dataset.act = 'modal';
     this.$('btn-menu').dataset.v = 'menu';
-    const rail = [['tech', 'Technologies'], ['diplo', 'Diplomatie'], ['generaux', 'Généraux'], ['commerce', 'Commerce'], ['production', 'Production'], ['gouvernement', 'Gouvernement'], ['journal', 'Journal']];   // (gouvernement : politique.js)
+    const rail = [['tech', 'Technologies'], ['diplo', 'Diplomatie'], ['generaux', 'Généraux'], ['commerce', 'Commerce'], ['production', 'Production'], ['gouvernement', 'Gouvernement'], ['objectifs', 'Objectifs'], ['journal', 'Journal']];   // (gouvernement : politique.js)
     document.documentElement.style.setProperty('--rail-n', rail.length);   // (le zoom se pose sous le rail, style.css)
     this.$('rail').innerHTML = rail.map(([k, l]) => `<button data-act="modal" data-v="${k}" aria-label="${l}">${ICON[k] || ICON.bicorne}<span class="lbl">${l}</span><span class="badge" id="badge-${k}" hidden></span></button>`).join('');
     this.$('tb-res').innerHTML = RES_ORDER.map(r => `<div class="res" data-res="${r}">${ICON[r]}<span class="v" id="res-${r}">0</span><span class="d" id="inc-${r}"></span></div>`).join('');
@@ -1102,8 +1110,9 @@ export class UI {
       case 'pick-dept': this.pickDept(d.v); break;
       case 'pick-diff': this.startDiff = d.v; this.renderStart(); break;
       case 'pick-geo': if (+d.v !== this.geo && this.onPickGeo) { this.toast('Chargement de la carte…'); this.onPickGeo(+d.v); } break;
+      case 'pick-but': this.startBut = d.v; this.renderStart(); break;
       case 'pick-scen': this.startScen = d.v; this.map.showPreview(d.v); this.renderStart(); break;
-      case 'start-game': this.onStartGame && this.onStartGame(this.startDept, this.startDiff, this.startScen); break;
+      case 'start-game': this.onStartGame && this.onStartGame(this.startDept, this.startDiff, this.startScen, this.startBut); break;
       case 'resume': this.onResume && this.onResume(); break;
       default: if (act.startsWith('fl-')) this.flottes.action(act, d);   // (flottes.js)
         else if (act.startsWith('dp-')) this.diplo.action(act, d);   // (P10 : diplomatie.js)
@@ -1410,8 +1419,8 @@ export class UI {
 
   // la vignette d'un bâtiment (clé web_engine) rendue par le plateau (hex/plateau.js), sinon l'icône de sa chaîne ; le
   // plateau en rend quelques-unes à la fois : le panneau est redessiné ensuite pour les suivantes
-  slotVig(k, bat) {
-    const P = this.map.plateau, url = bat && P ? P.vignette(bat, this.map.colors[this.st.me.code], this.st.year) : null;
+  slotVig(k, bat, gn = null, lvl = 1) {
+    const P = this.map.plateau, url = bat && P ? P.vignette(bat, this.map.colors[this.st.me.code], this.st.year, gn, k, lvl) : null;
     if (bat && url === undefined) { clearTimeout(this.vigAttente); this.vigAttente = setTimeout(() => this.renderPanel(true), 80); }
     const ic = this.rules.cities.chains[k]?.icon;
     return url ? `<img class="sv" src="${url}" alt="">` : ic === 'star' ? '<span class="si">★</span>' : (ICON[ic] || '');
@@ -1454,7 +1463,7 @@ export class UI {
     // (les voisinages que ce quartier ouvrirait, avec ceux déjà bâtis)
     const qs = new Set(Object.keys(ns.slots || {}).map(k => QUARTIER_DE[k] || 'residentiel')), q = QUARTIER_DE[c.id] || 'residentiel', deja = new Set((ns.voisinages || []).map(v => v[0]));
     const neufs = qs.has(q) ? [] : (this.rules.cities.voisinages || []).filter(([a, b, nom]) => !deja.has(nom) && ((a === q && qs.has(b)) || (b === q && qs.has(a))));
-    return `<button class="btn slot-opt${on ? ' on' : ''}" data-act="slot-build" data-v="${c.id}" ${ok ? '' : 'disabled'}>${bat ? this.slotVig(c.id, bat) : ''}<span><b>${esc(label)}</b>
+    return `<button class="btn slot-opt${on ? ' on' : ''}" data-act="slot-build" data-v="${c.id}" ${ok ? '' : 'disabled'}>${bat ? this.slotVig(c.id, bat, gn) : ''}<span><b>${esc(label)}</b>
       <small>${this.costHtml(cost)}, ${partTour(c.tours * TOUR_DAYS)}</small><small>${esc(this.slotFx(gn, L))}</small>${neufs.map(v => `<small class="${/−/.test(v[3]) ? 'why' : 'bonus'}">${/−/.test(v[3]) ? '⚠' : '✦'} ${esc(v[2])} : ${esc(v[3])}</small>`).join('')}${why ? `<small class="why">${esc(why)}</small>` : ''}</span></button>`;
   }
 
@@ -1501,7 +1510,7 @@ export class UI {
       if (!s) { h += `<button class="slot empty${on}" data-act="slot" data-v="${i}" aria-label="Emplacement libre : bâtir"><span class="si">+</span><span>Bâtir…</span></button>`; continue; }
       const [k, lvl] = s, ch = C.chains[k], c = vue(k);
       const work = lvl === 0 || queue.some(q => q.kind === 'slot' && q.what === k), etat = ns.qs?.find(q => q[0] === k), perdu = etat?.[4] ? 'aux mains de l’ennemi' : etat?.[3] === 1 ? 'en ruine' : '';
-      h += `<button class="slot${on}${i >= sn ? ' over' : ''}" data-act="slot" data-v="${i}" title="${esc(ch.name)} · ${esc(QUARTIER_NOM[QUARTIER_DE[k]] || 'Quartier')}">${this.slotVig(k, lvl ? c?.bat : null)}<span>${esc(this.slotName(gn, k, lvl || 1))}</span>
+      h += `<button class="slot${on}${i >= sn ? ' over' : ''}" data-act="slot" data-v="${i}" title="${esc(ch.name)} · ${esc(QUARTIER_NOM[QUARTIER_DE[k]] || 'Quartier')}">${this.slotVig(k, lvl ? c?.bat : null, gn, lvl)}<span>${esc(this.slotName(gn, k, lvl || 1))}</span>
         <span class="niv">${lvl ? `${lvl} / ${ch.levels.length}` : ''}</span>${perdu && !work ? `<span class="sw why">${perdu}</span>` : ''}${work ? '<span class="sw">en chantier</span>' : ''}</button>`;
     }
     for (let i = n; i < pal[pal.length - 1][2] + plus; i++) { const p = pal.find(x => x[2] + plus > i); h += `<div class="slot locked" title="Débloqué à ${p[0].toLocaleString('fr-FR')} habitants"><span class="si">🔒</span><span>${esc(p[1])}</span><span class="niv">${p[0].toLocaleString('fr-FR')} hab.</span></div>`; }
@@ -1846,7 +1855,7 @@ export class UI {
     const ae = document.activeElement;
     if (!force && ae && card.contains(ae) && (/^(SELECT|TEXTAREA)$/.test(ae.tagName) || (ae.tagName === 'INPUT' && !['range', 'checkbox'].includes(ae.type)))) return;
     const fn = { tech: this.techModal, diplo: this.diploModal, commerce: this.commerceModal, production: this.prodModal,
-                 journal: this.journalModal, menu: this.menuModal, fin: this.endModal, event: this.eventModal,
+                 journal: this.journalModal, menu: this.menuModal, objectifs: this.objectifsModal, fin: this.endModal, event: this.eventModal,
                  bataille: this.battleModal, resultat: this.resultatModal, arrivee: this.arriveeModal, promotion: this.promotionModal, generaux: this.generauxModal, gouvernement: () => this.pol.modal(), decouverte: () => this.decouv.html(), navale: () => this.flottes.sceneHtml(), negocier: () => this.diplo.html() }[k];
     const [html, sig] = fn.call(this);
     if (!force && sig === this.modalSig) return;
@@ -2053,6 +2062,16 @@ export class UI {
     return [html, f + this.events.length];
   }
 
+  // les objectifs de campagne (objectifs.rs) : les buts, où ils en sont, et ce qui suit
+  objectifsModal() {
+    const b = this.st.but, ETAT = { fait: ['✓', 'atteint', 'bon'], manque: ['✗', 'manqué', 'why'] };
+    if (!b) return [`<h2 class="m-title" id="m-title">Objectifs</h2><p class="m-sub">${CAMPAGNES.libre[1]}</p>`, 'libre'];
+    const faits = b.liste.filter(o => o.etat === 'fait').length;
+    const suite = b.etat === 'reussi' ? 'Campagne réussie ! La partie continue jusqu’en 1899.' : b.etat ? 'Campagne manquée. La partie continue jusqu’en 1899.' : `${b.faut} objectifs sur ${b.liste.length} à réussir avant ${b.fin}. Ensuite, la partie continue jusqu’en 1899.`;
+    return [`<h2 class="m-title" id="m-title">Objectifs</h2><p class="m-sub">Campagne ${esc(b.duree)} : ${faits} / ${b.liste.length}. ${suite}</p>
+      <div class="objectifs">${b.liste.map(o => { const [s, l, c] = ETAT[o.etat] || ['○', '', '']; return `<div class="obj"><span class="${c}" aria-hidden="true">${s}</span><span><b>${esc(o.txt)}</b><small class="muted">${o.jour ? `jugé au 1er janvier ${o.an}` : `avant ${o.an}`}${l ? ` · <span class="${c}">${l}</span>` : o.ou ? ` · ${esc(o.ou)}` : ''}</small></span></div>`; }).join('')}</div>`, JSON.stringify(b)];
+  }
+
   menuModal() {
     const me = this.st.me;
     const f = this.rules.factions[me.code];
@@ -2217,6 +2236,8 @@ export class UI {
       ${jouables.length > 5 ? choixDept : ''}
       <div class="dept-list">${cards}</div>
       <div class="row"><span class="lab">Difficulté</span><span class="seg">${diffs}</span></div>
+      <div class="row"><span class="lab">Campagne</span><span class="seg">${Object.entries(CAMPAGNES).map(([k, [l]]) => `<button class="${k === this.startBut ? 'on' : ''}" data-act="pick-but" data-v="${k}">${l}</button>`).join('')}</span></div>
+      <p class="muted small" style="margin:-4px 0 0">${CAMPAGNES[this.startBut][1]}</p>
       <div class="start-actions">
         <button class="btn primary" data-act="start-game" ${this.startDept ? '' : 'disabled'}>${this.startDept ? `Commencer avec ${esc(sc.names[this.startDept] || this.rules.factions[this.startDept].name)} en ${sc.year}` : `Choisissez ${UN[sc.word] || 'un département'}`}</button>
         ${saves ? `<div class="section-t">Parties sauvegardées${info.saves.length > 5 ? ` <span class="muted small">(${info.saves.length})</span>` : ''}</div><div class="saves scroll">${saves}</div>` : ''}

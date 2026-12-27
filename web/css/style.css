@@ -396,6 +396,8 @@ table.grid.vl-tab td:first-child, table.grid.vl-tab th:first-child { text-align:
   /* ombre à droite tant qu'il reste des colonnes à faire défiler */
   background: linear-gradient(to left, rgba(36,39,42,1) 35%, rgba(36,39,42,0)) right / 26px 100% no-repeat local,
     linear-gradient(to left, rgba(200,162,83,.32), rgba(200,162,83,0)) right / 14px 100% no-repeat scroll; }
+.objectifs .obj { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(200,162,83,.15); }
+.objectifs .obj small { display: block; margin-top: 2px; } .objectifs .why { color: #ffb3a6; }
 .journal .ev { display: grid; grid-template-columns: 120px 1fr; gap: 10px; padding: 4px 0; border-bottom: 1px solid rgba(200,162,83,.15); font-size: 15px; }
 .journal .ev .when { color: var(--papier-2); font-size: 14px; }
 .journal .ev.imp .what { color: var(--papier); }
@@ -507,6 +509,7 @@ table.grid.vl-tab td:first-child, table.grid.vl-tab th:first-child { text-align:
   .icon-btn { width: 44px; height: 44px; }
   #panel .close { width: 40px; height: 40px; }
   .linkish { min-height: 40px; }
+  summary { padding: 9px 0; }
   .reg { padding: 8px 8px; grid-template-columns: 26px 26px 1fr 70px; }
   .reg input { width: 22px; height: 22px; }
   #bubble { min-width: 230px; gap: 7px; padding: 10px; }
@@ -560,9 +563,14 @@ table.grid.vl-tab td:first-child, table.grid.vl-tab th:first-child { text-align:
 @media (prefers-reduced-motion: reduce) {
   .feed-item, .toast, #tuto { animation: none; }
 }
+/* iPad à l'horizontale, portables : le zoom ne tient plus sous la barre de côté, il se pose à sa gauche */
+@media (max-height: 860px) and (min-width: 761px) {
+  #zoombar { top: calc(var(--tb-h) + var(--safe-t) + 14px); right: 76px; }
+  #proposals, #feed { right: 136px; }
+}
 /* téléphones à l'horizontale : peu de hauteur, le rail et le zoom doivent tenir à l'écran */
-/* (jusqu'à 660 px : un portable 1280×720 ou 1366×768 n'a pas la hauteur du zoom sous la barre de côté) */
-@media (max-height: 660px) and (min-width: 761px) {
+/* (jusqu'à 700 px : l'iPad mini dans Safari, un portable 1280×720 ou 1366×768 n'a pas la hauteur du zoom sous la barre de côté) */
+@media (max-height: 700px) and (min-width: 761px) {
   #rail { top: calc(var(--tb-h) + var(--safe-t) + 8px); gap: 5px; }
   #rail button { width: 42px; height: 42px; }
   #rail button svg { width: 22px; height: 22px; }

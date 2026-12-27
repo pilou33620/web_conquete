@@ -16,6 +16,7 @@ pub mod events;
 pub mod familles;
 pub mod fiche;
 pub mod geo;
+pub mod objectifs;
 pub mod places;
 pub mod quartiers;
 pub mod rails;

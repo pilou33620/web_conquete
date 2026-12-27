@@ -1017,6 +1017,7 @@ impl Game {
         }
         let d = self.date(&Val::None);
         self.check_era(d);
+        crate::objectifs::mois(self, d);
         for (code, f) in self.factions.items() {
             let tmods = f.get("tmods");
             if tmods.truthy() && tmods.iter().any(|e| e.atf("until") <= self.t) {

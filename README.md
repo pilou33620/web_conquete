@@ -114,6 +114,19 @@ qu'on la charge).
 
 ## Principe
 
+### Objectifs de campagne
+À l'écran de départ, **Campagne** : *Courte* (50 ans), *Longue* (100 ans) ou *Libre* (sans objectif). Une campagne a quatre
+objectifs, réglés sur votre camp ; il en faut trois avant la date :
+
+- **places** : en tenir un certain nombre, dont la ville étrangère la plus proche de votre capitale ;
+- **richesse et prestige** : un trésor et un rang ;
+- **histoire** : un épisode daté (Québec en 1759, Trafalgar, la Révolution, le congrès de Vienne…) ;
+- **villes** : assez de villes sans ruine dont tous les besoins sont satisfaits.
+
+Un objectif atteint le reste, sauf ceux « jugés au 1er janvier », qui se vérifient ce jour-là. Réussie ou manquée, la
+partie continue jusqu'en 1899. Le bouton **Objectifs** (la cible, à droite) montre où vous en êtes. Le détail est dans
+`rust/conquete/src/objectifs.rs`.
+
 ### Tour par tour, mois par mois
 Chaque tour est un mois, à la manière de Civilization ou d'Empire : Total War, en deux temps :
 
