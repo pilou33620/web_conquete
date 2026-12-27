@@ -8,18 +8,9 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
 
 ## 1. À finir en premier
 
-1. **Page des agents (P8) : en cours, non vérifiée.** Le travail est sauvé dans
-   `travaux/p8-page-des-agents-en-cours.patch` (fait sur le commit `39b12f2` ; il ne s'applique plus tel quel sur `main`,
-   où les pages de la politique et de la diplomatie ont touché `ui.js`). Pour le reprendre :
-   `git checkout -b p8 39b12f2 && git am travaux/p8-page-des-agents-en-cours.patch && git merge main` (conflits attendus
-   dans `web/js/ui.js`, à résoudre en gardant les deux côtés). Contenu : pions 3D des agents (`web/js/hex/agents.js`,
-   `maillageAgent` de web_engine), fenêtre de l'agent (`web/js/agents.js` : missions et chance de réussite, scènes
-   `sceneMission`), recrutement dans le panneau des places, essais (`tests/agents.test.mjs`,
-   `rust/conquete/tests/partie_agents.rs`). Il en était à **déboguer le bouton du duel** ; restaient : prêtre en poste,
-   diplomate en ambassade, captures, vérification dans le navigateur.
-2. **Retirer l'ancien espion** (commande `spy`, `g.spies`, `rules.spy`, bouton de `ui.js`) une fois P8 fini.
-3. **Colonne de boutons à droite (le rail) sur iPad** : avec les boutons Gouvernement et agents, elle risque de ne plus
-   tenir en 768 px de haut ; réduire les boutons ou les regrouper (`--rail-n` dans `style.css`).
+- **Retirer l'ancien espion du moteur** (commande `spy`, `g.spies`, `rules.spy`, `spy_tours`, `ns.spy` lu par `map.js`) :
+  la page des agents (P8, finie et jouée au clic le 27/12/2026) l'a remplacé, son bouton a disparu. Les références
+  d'essai (`tests/references/`) seront à refaire.
 
 ## 2. Équilibre (outil sur le PC du joueur)
 
@@ -40,8 +31,7 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
   constantes) ; titre « Révolution de Royaume de France » (`R::de` sur le nom long) ; `me.politique.revolution` vide
   pendant la décision de guerre civile ; les camps rebelles n'ont ni flotte ni caractère.
 - **Agents** : l'entretien n'apparaît pas dans `me.upkeep` ; pas de défense active des universités par l'IA ;
-  l'assassinat d'un général écrit « tombé au combat » ; pas de scène propre pour inciter, voler une technologie, poste à
-  l'université, dénoncer, expulsion (web_engine).
+  l'assassinat d'un général écrit « tombé au combat ».
 - **Marine et commerce** : `chemin_mer` abandonne au-delà de 400 000 cases (un trajet très long comme Antilles–Québec
   peut échouer, donc pas de route commerciale) ; routes commerciales seulement dans un même théâtre ; comptoirs
   seulement sur la carte Monde ; les corsaires ne pillent pas les comptoirs ; l'IA ne ramène pas ses flottes
@@ -50,8 +40,10 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
   parties (accord du joueur nécessaire) : départage des chemins sur l'eau (≈ 0,16 s gagnées), puissance des camps
   calculée en un passage ; le gros gain viendrait de structures typées au lieu des `Val` (gros chantier).
 
-## 4. Page et rendu (web_engine d'abord, règle du joueur)
+## 4. Page et rendu (web_engine_3D d'abord, règle du joueur)
 
+- **Villes d'Inde** : un seul style indien de 1700 à 1899 (`styleDe`, `QuartiersInde.js`) ; les remparts extérieurs, les
+  soldats et les vignettes du panneau de la place restent européens ; Empire ottoman et Afrique du Nord : bâtiments européens.
 - **Carte** : noms des chenaux des Grands Lacs (Sainte-Marie, Sainte-Claire, Détroit) ; petits lacs étroits devenus de
   la terre aux niveaux 4 et 8 cases (vérifier Finlande et Canada) ; quelques traits sur le ruban du Saint-Laurent de très
   près ; lagune de Venise et rades bretonnes plus petites qu'une case de 5 km.

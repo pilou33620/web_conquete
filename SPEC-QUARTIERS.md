@@ -21,6 +21,8 @@
 - **Rendu** (`hex/plateau.js`) : une place est faite de quartiers du moteur : centre-ville au niveau de son palier (fort pour une place
   forte), ses autres hexagones en quartiers résidentiels, et de près ses emplacements, chacun le quartier de sa chaîne (`QUARTIER_DE`) à
   son niveau (chantier, ruine après un incendie) ; port tourné vers l'eau, manufactures au fil de l'eau près d'une rivière.
+- **Villes d'Inde** : dans le cadre de l'Inde de la carte Monde, les types `inde_q_…` (`QuartiersInde.js` de web_engine_3D : palais, mosquées, temples, bazars,
+  bassins, fort rouge ; un hameau à la place des fermes) ; Goa et la capitale de Ceylan gardent le style européen (`styleDe`, `hex/plateau.js`).
 - **Graphismes** (`outils/maj-graphismes.sh`) : le moteur et la couche du jeu suivent main de web_engine_3D. La couche (scène,
   plateau, modèles, vie, quartiers, marine : `brancher(moteur)`) y vit dans `src/conquete/` (12/12/2026, d'après l'ancien
   `src/anciens`) ; `src/rendu` n'est pas pour le jeu : il possède son propre Engine, créé à l'import.

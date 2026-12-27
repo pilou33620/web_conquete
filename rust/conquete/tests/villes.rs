@@ -77,6 +77,7 @@ fn textes_et_cumuls() {
     // `CONQUETE_REFAIRE_VILLES=1 cargo test --release -p conquete --test villes textes_et_cumuls` : réécrit les règles attendues (changement voulu)
     if std::env::var_os("CONQUETE_REFAIRE_VILLES").is_some() {
         r.set("rules", rp);
+        r.at("bfx").iter().for_each(|c| c.set(1, CT::bfx(&dict! {"slots" => c.at(0)})));
         std::fs::write(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/references/villes.json"), json::dumps_compact(&tout)).unwrap();
         return;
     }

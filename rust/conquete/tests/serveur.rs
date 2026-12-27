@@ -234,10 +234,21 @@ fn serveur_local() {
     } else {
         assert_eq!((st, entete(&h, "Content-Type")), (200, m["type"].as_str()));
         let v: Value = serde_json::from_slice(&brut).unwrap();
+        let sha: String = Sha256::digest(&brut).iter().map(|o| format!("{o:02x}")).collect();
+        // `CONQUETE_REFAIRE_SERVEUR=1 cargo test --release -p conquete --test serveur serveur_local` : réécrit la carte attendue (changement voulu)
+        if std::env::var_os("CONQUETE_REFAIRE_SERVEUR").is_some() {
+            let mut r = r.clone();
+            r["map"]["geo"] = v["geo"].clone();
+            r["map"]["noeuds"] = json!(v["map"]["nodes"].as_array().unwrap().len());
+            r["map"]["cles"] = json!(v.as_object().unwrap().keys().collect::<Vec<_>>());
+            r["map"]["octets"] = json!(brut.len());
+            r["map"]["sha256"] = json!(sha);
+            std::fs::write(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/references/serveur.json"), serde_json::to_string(&r).unwrap()).unwrap();
+            return;
+        }
         assert_eq!((&v["geo"], &v["ver"], v["map"]["nodes"].as_array().unwrap().len() as u64), (&m["geo"], &m["ver"], m["noeuds"].as_u64().unwrap()));
         assert_eq!(v.as_object().unwrap().keys().collect::<Vec<_>>(), m["cles"].as_array().unwrap().iter().map(|k| k.as_str().unwrap()).collect::<Vec<_>>().iter().collect::<Vec<_>>());
         assert_eq!(brut.len() as u64, m["octets"].as_u64().unwrap());
-        let sha: String = Sha256::digest(&brut).iter().map(|o| format!("{o:02x}")).collect();
         assert_eq!(sha, m["sha256"].as_str().unwrap());
         let (st, h, gz) = jeu.req("GET", "/api/map", b"", &[("Accept-Encoding", "gzip, deflate")]);
         assert_eq!((st, entete(&h, "Content-Encoding")), (200, Some("gzip")));

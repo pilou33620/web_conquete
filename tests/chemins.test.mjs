@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { Niveau, indexEn, routesDe } from '../web/js/hex/carte-moteur.js';
-import { Plateau } from '../web/js/hex/plateau.js';
+import { Plateau, styleDe } from '../web/js/hex/plateau.js';
 
 // une carte de 40 × 40 km : la mer à l'ouest (x < 6), une plaine, un fleuve d'ouest en est à y = 20
 function carte() {
@@ -84,4 +84,15 @@ test('Aquitaine : ni ferme sur une route, ni pont dans une place, ni route qui f
   assert.equal(paires.filter(([a, b]) => N.estEau(a) || N.estEau(b)).length, 0, 'route sur l’eau');
   assert.equal([...L].filter(([k, v]) => v.size === 1 && !coeurs.has(k)).length, 0, 'route qui finit dans le vide');
   assert.equal(m.nodes.filter(n => !N.places.has(n.id)).length, 0, 'place non bâtie');
+});
+
+test('le style des quartiers : indien en Inde, sauf chez les Européens et ailleurs', () => {
+  const md = { theatres: [{ id: 'europe', cadre: [0, 0, 100, 100] }, { id: 'inde', cadre: [100, 0, 50, 80] }] }, s = (x, y, dept, type) => styleDe(md, { x, y, dept, type }, 'empire');
+  assert.equal(s(120, 40, 'IMO', 'capitale'), 'inde');
+  assert.equal(s(120, 40), 'inde');                       // (la campagne)
+  assert.equal(s(120, 40, 'IGO', 'ville'), 'empire');     // (Goa)
+  assert.equal(s(120, 40, 'ICY', 'capitale'), 'empire');  // (Colombo)
+  assert.equal(s(120, 40, 'ICY', 'ville'), 'inde');       // (Kandy)
+  assert.equal(s(50, 40, 'FR', 'capitale'), 'empire');
+  assert.equal(styleDe({}, { x: 1, y: 1 }, 'empire'), 'empire');   // (la France : sans théâtres)
 });

@@ -24,7 +24,7 @@ function etapes(ui) {
     { at: '#rail', txt: 'À côté : Diplomatie (paix, alliances, droits de passage), Commerce (le marché), Production et le Journal.' },
     { at: '#rail [data-v="production"]', txt: 'Ouvrez la Production : c’est là que se règlent les impôts.', done: () => ui.modal === 'production' },
     { at: '#rail', txt: 'Plus d’impôts, c’est plus d’argent tout de suite, mais l’ordre public baisse : une ville agitée sans garnison peut se révolter.' },
-    { at: '#zb-fog', txt: 'Vous ne voyez que ce que voient vos villes, vos armées, vos alliés et vos espions. Touchez l’œil pour afficher ou masquer le brouillard. Pour espionner, choisissez une place étrangère proche de vos armées.', need: () => !!document.querySelector('#zb-fog')?.getClientRects?.().length, done: f => f.has('fog') },
+    { at: '#zb-fog', txt: 'Vous ne voyez que ce que voient vos villes, vos armées, vos alliés et vos espions. Touchez l’œil pour afficher ou masquer le brouillard. Pour espionner, formez un espion dans une de vos places (« Former un agent »), puis envoyez-le.', need: () => !!document.querySelector('#zb-fog')?.getClientRects?.().length, done: f => f.has('fog') },
     { txt: 'Fleuves : par les routes, vos armées embarquent d’elles-mêmes sur les gabares de la Garonne, de la Dordogne, de l’Adour… Tenir une place en aval coupe le commerce de l’amont (blocus).' },
     ...(tour ? [
       { at: '#tb-turn', txt: 'Vos ordres sont donnés. Touchez « Tour suivant » : les IA jouent le mois, puis c’est de nouveau à vous.', done: () => st.tour.phase !== 'ordres' },

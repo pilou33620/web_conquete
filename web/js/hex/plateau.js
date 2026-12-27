@@ -22,6 +22,7 @@ import { Marine } from './marine.js';
 import { PALIERS, Regulateur } from './qualite.js';
 import { ArmeesPlateau } from './armees.js';
 import { Combat3D } from './combat3d.js';
+import { AgentsPlateau } from './agents.js';   // (SPEC-POLITIQUE, P8 : les agents de près)
 
 export { K, C };
 
@@ -71,6 +72,12 @@ const SAISON = { hiver: 0, printemps: 1, 'été': 2, ete: 2, automne: 3 };
 // grande ville, petite ville, village, fort, et dans les campagnes des fermes et des moulins
 const FERMES = 0.06, MOULINS = 0.02;   // part des hexagones cultivés qui portent une ferme, un moulin
 const epoqueDe = an => an < 1750 ? 'ancien' : an < 1789 ? 'lumieres' : an < 1816 ? 'empire' : 'industrie';
+// le style des quartiers d'une place ou d'une campagne : indien dans le cadre de l'Inde (QuartiersInde.js de web_engine_3D), sauf chez les
+// Européens (Goa et ses places, la capitale de Ceylan) ; ailleurs celui de l'époque. n : { x, y (cases), dept, type }
+export function styleDe(md, n, epoque) {
+  const c = (md?.theatres || []).find(t => t.id === 'inde')?.cadre;
+  return c && n.x >= c[0] && n.x < c[0] + c[2] && n.y >= c[1] && n.y < c[1] + c[3] && n.dept !== 'IGO' && !(n.dept === 'ICY' && n.type === 'capitale') ? 'inde' : epoque;
+}
 // l'heure du jeu (carte/ambiance.js) en heure du moteur (Ambiance : lumière, ciel, fenêtres, lueurs)
 const HEURE = { matin: 8, midi: 13, soir: 19.2, nuit: 0.5 };
 // le temps du jeu (carte/ambiance.js, meteoEn) en météo du moteur
@@ -110,6 +117,7 @@ export class Plateau {
     this.liseres = null;
     this.marine = new Marine(this, X.Mar);                 // (SPEC-EMPIRE, P2 : flottes, blocus, comptoirs, balises)
     this.armees = new ArmeesPlateau(this, { S: X.S, M: X.M, P: X.P });   // les armées de près, en figurines (hex/armees.js)
+    this.agents = new AgentsPlateau(this, { S: X.S, P: X.P }, X.Ag, epoqueDe);   // (SPEC-POLITIQUE, P8 : les agents de près, hex/agents.js)
     this.combat3d = new Combat3D(this, X, e);   // les batailles de près, en figurines (hex/combat3d.js)
     // (qualité : le niveau choisi (?qualite=, menu) ou deviné ; en automatique, le régulateur baisse les paliers de qualite.js
     // quand les images se suivent trop lentement, et les remonte)
@@ -360,8 +368,8 @@ export class Plateau {
     // (les routes d'abord : les rues des quartiers vont à leur rencontre, Buildings.relier)
     const pres = !N.leger && this.q.decor, routes = new Set();
     if (pres) for (const [a, b] of this.chemins) { grid.cells[a].road = grid.cells[b].road = true; routes.add(a); routes.add(b); }
-    const quartier = (i, qid, etat, rot = 0) => {
-      const cell = grid.cells[i], type = `${epoque}_q_${qid}`;
+    const quartier = (i, qid, etat, rot = 0, style = epoque) => {
+      const cell = grid.cells[i], type = `${style}_q_${qid}`;
       if (!cell || !X.CATALOG[type]) return false;
       if (cell.h < 0) cell.h = 0.14;   // (une place au bord de l'eau : jamais sous les flots)
       return !!B.add(cell, type, { animate: false, force: true, variant: ETATS.indexOf(etat), rot });
@@ -369,9 +377,9 @@ export class Plateau {
     for (const [id, p] of N.places) {
       const ns = this.lieux.get(id)?.ns, ruine = ns?.lv?.[0] === 'incendie', pop = ns?.pop ?? p.n.pop0 ?? 0;
       const niv = Math.min(3, paliers.filter(x => pop >= x[0]).length);
-      p.hex.forEach((k, j) => { const i = this.local(k); if (i >= 0) quartier(i, j ? 'residentiel' : p.n.type === 'fort' ? 'fort' : 'centre', ruine && !j ? 'ruine' : 'niveau' + (j ? Math.max(1, niv - 1) : niv)); });
+      p.hex.forEach((k, j) => { const i = this.local(k); if (i >= 0) quartier(i, j ? 'residentiel' : p.n.type === 'fort' ? 'fort' : 'centre', ruine && !j ? 'ruine' : 'niveau' + (j ? Math.max(1, niv - 1) : niv), 0, styleDe(this.mp.m, p.n, epoque)); });
     }
-    for (const [k, cle] of N.campagne) { const i = this.local(k); if (i >= 0) poser(i, cle, neutre); }
+    for (const [k, cle] of N.campagne) { const i = this.local(k); if (i < 0) continue; const t = N.g.liste[k]; if (styleDe(this.mp.m, { x: t.gx, y: t.gy }, epoque) === 'inde') quartier(i, 'agricole', 'niveau1', 0, 'inde'); else poser(i, cle, neutre); }
     // (SPEC-EMPIRE, module 4) les bâtiments des emplacements ; un chantier : le bâtiment monté jusqu'à son avancement sous ses
     // échafaudages, ouvriers au travail (maillageEnChantier de web_engine), gardé tant que son avancement ne change pas
     this.emp = this.emplacements(); this.sigEmp = this.emp.map(x => x[1]).join();
@@ -381,13 +389,13 @@ export class Plateau {
     for (const [id, k, cle, eau, av, chaine, niveau, abime] of this.emp) {
       const i = this.local(k), cell = grid.cells[i]; if (i < 0 || !cell) continue;
       const ns = this.lieux.get(id)?.ns, etat = av != null ? 'chantier' : abime || ns?.lv?.[0] === 'incendie' ? 'ruine' : 'niveau' + Math.max(1, Math.min(3, niveau || 1));
-      let qid = QUARTIER_DE[chaine] || 'residentiel', rot = 0;
+      let qid = QUARTIER_DE[chaine] || 'residentiel', rot = 0; const style = styleDe(this.mp.m, N.places.get(id)?.n || {}, epoque);
       const w = eau >= 0 && grid.cells[this.local(eau)]; if (w) rot = vers(cell, w);
       if (qid === 'industrie') {
         const r = N.g.voisins(N.g.liste[k]).find(v => N.riviere[v.i]), ri = r ? this.local(r.i) : -1;
-        if (ri >= 0 && X.CATALOG[`${epoque}_q_industrie_eau`]) { qid = 'industrie_eau'; rot = vers(cell, grid.cells[ri]) - X.QU.ROT_EAU; }
+        if (ri >= 0 && X.CATALOG[`${style}_q_industrie_eau`]) { qid = 'industrie_eau'; rot = vers(cell, grid.cells[ri]) - X.QU.ROT_EAU; }
       }
-      quartier(i, qid, etat, rot);
+      quartier(i, qid, etat, rot, style);
     }
     for (const [, m] of this.chantiers) X.T.jeter(m.groupe);   // (les anciens chantiers dessinés à part : un quartier en chantier les remplace)
     this.chantiers = new Map();
@@ -606,6 +614,7 @@ export class Plateau {
       e.ambiance.setHour(this.h0 + dh * th * th * (3 - 2 * th)); this.sale = true;
     }
     if (this.armees.maj(cam)) this.sale = true;   // (les armées de près : posées, tournées, en marche)
+    if (this.agents.maj(cam)) this.sale = true;   // (SPEC-POLITIQUE, P8 : les agents de près, et les scènes de mission)
     if (this.combat3d.maj(this.armees.pres)) this.sale = true;   // (une bataille en cours de près : elle s'anime)
     if (!this.sale && now - this.tRendu < pas) return false;
     // (qualité automatique : seulement quand le plateau est dessiné à chaque image, animations permises)
@@ -641,6 +650,6 @@ export class Plateau {
     e.rig.yaw = 0; e.rig.target.set(cx, 0, cz); e.rig.dist = e.rig.goalDist = clamp(Math.max(hw, hh / K) * 1.05, 6, 120);
   }
   pret() { return !!this.fen; }
-  dispose() { X.S.scene.remove(this.habitants); X.S.scene.remove(this.armees.groupe); }
+  dispose() { X.S.scene.remove(this.habitants); X.S.scene.remove(this.armees.groupe); this.agents.dispose(); }
 }
 const dist = (g, k, n) => Math.hypot(g.liste[k].gx - n.x, g.liste[k].gy - n.y);

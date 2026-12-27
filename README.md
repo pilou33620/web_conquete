@@ -546,8 +546,8 @@ Il n’y a plus de champ de bataille à part (SPEC-BATAILLE.md) : toutes les bat
 ### Brouillard de guerre et espions
 - Vous ne voyez que ce que voient vos villes, vos armées, vos alliés et vos espions : le reste de la carte est assombri
   (bouton œil pour l'afficher ou le masquer). Les armées ennemies hors de vue n'apparaissent pas.
-- Depuis une place étrangère : **Espionner** (60 livres, rapport au tour suivant) révèle sa garnison et les armées alentour pendant deux tours ;
-  **Saboter** (150 livres, rapport au tour suivant, en guerre) fait perdre un niveau de remparts. Un agent démasqué fâche le département visé.
+- **Agents** : formez espions, gentilshommes, prêtres et diplomates dans vos places (selon leurs bâtiments), envoyez-les, puis choisissez une
+  mission dans leur fenêtre, avec sa chance de réussite : espionner, saboter, assassiner, duel, poste à l'université, apaiser, dénoncer, ambassade.
   Les IA sabotent aussi les places que leurs armées convoitent.
 
 ### Impôts et ordre public
