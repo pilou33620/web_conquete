@@ -1481,7 +1481,7 @@ export class UI {
   besoinsHtml(ns) {
     if (!ns.bes) return '';
     const IC = { Vivres: '🍞', 'Foi et soins': '⛪', Travail: '⚒' };
-    return `<div class="voisins">${ns.bes.map(([nom, ok, faut]) => `<span class="chip${ok ? '' : ' malus'}" title="${ok ? 'Satisfait : ordre public +3 %, croissance +5 %' : `Il manque ${esc(faut)} : ordre public −5 %, croissance −10 %`}">${IC[nom] || ''} ${esc(nom)} ${ok ? '✓' : `: il faut ${esc(faut)}`}</span>`).join('')}</div>
+    return `<div class="voisins">${ns.bes.map(([nom, ok, faut]) => `<span class="chip${ok ? '' : ' malus'}" title="${ok ? 'Satisfait : ordre public +3 %, croissance +5 %' : `Il manque ${esc(faut)} : ordre public −5 %, croissance −10 %`}">${IC[nom] || ''} ${esc(nom)} ${ok ? '✓' : `: il faut ${esc(faut)}`}</span>`).join('')}</div>${ns.us ? `<div class="small">Façades ${['', 'un peu ternies', 'ternies', 'délabrées', 'en triste état'][ns.us]} : ${ns.bes.every(b => b[1]) ? 'la ville se rénove.' : 'la ville vieillit tant qu’il lui manque quelque chose.'}</div>` : ''}
       <div class="row" style="margin-top:6px"><span class="lab">Gestion</span><span class="seg"><button class="${ns.auto ? 'on' : ''}" data-act="ville-auto" data-v="1" title="La ville relève ses ruines, comble ses besoins et suit sa politique, sans dépasser le niveau 2">Automatique</button><button class="${ns.auto ? '' : 'on'}" data-act="ville-auto" data-v="0">À la main</button></span></div>`;
   }
 

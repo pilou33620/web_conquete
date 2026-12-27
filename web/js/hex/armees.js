@@ -12,6 +12,11 @@ export const palierDeAn = an => ANS.filter(a => an >= a).length;
 // ce que compte l'armée, dans le vocabulaire de maillageTroupe (les grenadiers avec la ligne, les tirailleurs en infanterie légère)
 export const armesTroupe = ar => ({ inf: (ar.inf || 0) + (ar.grenadiers || 0), leg: ar.tir || 0, cav: ar.cav || 0, art: ar.art || 0 });
 
+// la tenue des régiments d'Inde et d'Orient (maillageTroupe : genres) : turbans, et janissaires jusqu'à leur suppression en 1826 ;
+// les autres camps : l'uniforme du palier
+const TURBAN = { inf: 'turban', leg: 'turban', cav: 'turban' };
+export const tenueDe = (camp, an) => /^(IAF|IMA|IMO|IMY|IPU|AL|TU|TR|MA)r?$/.test(camp) ? TURBAN : /^OTr?$/.test(camp) ? { ...TURBAN, inf: an < 1826 ? 'janissaire' : undefined } : /^CRr?$/.test(camp) ? { cav: 'cosaque', leg: 'turban' } : undefined;
+
 export class ArmeesPlateau {
   // pl : le plateau (hex/plateau.js) ; E : les modules du moteur
   constructor(pl, E) {
@@ -36,12 +41,12 @@ export class ArmeesPlateau {
       if (!a || !this.montre(a)) continue;
       vus.add(a.id);
       const marche = a.st === 'move' || a.st === 'retreat' || !!d.anim, armes = armesTroupe(mp.armesDe(a));
-      const couleur = mp.colors[a.o] || '#999999', c = M.compoTroupe(armes, leger);
-      const cle = `${couleur}|${palier}|${c.ligne},${c.leg},${c.cav},${c.art}|${marche}|${leger}`;
+      const couleur = mp.colors[a.o] || '#999999', c = M.compoTroupe(armes, leger), genres = tenueDe(a.o, an);
+      const cle = `${couleur}|${palier}|${c.ligne},${c.leg},${c.cav},${c.art}|${marche}|${leger}|${genres?.inf || ''}${genres?.cav || ''}`;
       let v = this.vues.get(a.id);
       if (!v || v.cle !== cle) {
         if (v) M.jeterTroupe(v.grp);
-        v = { grp: M.maillageTroupe({ couleur, palier, armes, marche, leger }), cle, x: v?.x, y: v?.y };
+        v = { grp: M.maillageTroupe({ couleur, palier, armes, marche, leger, genres }), cle, x: v?.x, y: v?.y };
         v.grp.scale.setScalar(ECH); this.groupe.add(v.grp); this.vues.set(a.id, v);
         bouge = true;
       }

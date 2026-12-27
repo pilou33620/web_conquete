@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { Niveau, indexEn, routesDe } from '../web/js/hex/carte-moteur.js';
 import { Plateau, styleDe } from '../web/js/hex/plateau.js';
+import { tenueDe } from '../web/js/hex/armees.js';
 
 // une carte de 40 × 40 km : la mer à l'ouest (x < 6), une plaine, un fleuve d'ouest en est à y = 20
 function carte() {
@@ -86,7 +87,7 @@ test('Aquitaine : ni ferme sur une route, ni pont dans une place, ni route qui f
   assert.equal(m.nodes.filter(n => !N.places.has(n.id)).length, 0, 'place non bâtie');
 });
 
-test('le style des quartiers : indien en Inde, sauf chez les Européens et ailleurs', () => {
+test('le style des quartiers : indien en Inde, ottoman et maghrébin en Orient, celui de l’époque ailleurs', () => {
   const md = { theatres: [{ id: 'europe', cadre: [0, 0, 100, 100] }, { id: 'inde', cadre: [100, 0, 50, 80] }] }, s = (x, y, dept, type) => styleDe(md, { x, y, dept, type }, 'empire');
   assert.equal(s(120, 40, 'IMO', 'capitale'), 'inde');
   assert.equal(s(120, 40), 'inde');                       // (la campagne)
@@ -94,5 +95,10 @@ test('le style des quartiers : indien en Inde, sauf chez les Européens et aille
   assert.equal(s(120, 40, 'ICY', 'capitale'), 'empire');  // (Colombo)
   assert.equal(s(120, 40, 'ICY', 'ville'), 'inde');       // (Kandy)
   assert.equal(s(50, 40, 'FR', 'capitale'), 'empire');
+  const monde = { theatres: [{ id: 'europe', cadre: [1038, 0, 867, 733] }] }, o = (x, y, dept) => styleDe(monde, { x, y, dept }, 'empire');
+  assert.deepEqual([o(1656, 466, 'OT'), o(1724, 595, 'OT'), o(1754, 555, 'OT'), o(1732, 383, 'CR')], Array(4).fill('ottoman'));   // (Constantinople, Nicosie, Adana, la Crimée)
+  assert.deepEqual([o(1691, 709, 'OT'), o(1783, 572, 'OT'), o(1741, 677, 'OT'), o(1256, 561, 'AL'), o(1131, 621, 'MA')], Array(5).fill('maghreb'));   // (Le Caire, Alep, Gaza, Alger, Fès)
+  assert.equal(o(1600, 500, 'NA'), 'empire');
+  assert.deepEqual([tenueDe('IMO', 1750).inf, tenueDe('OT', 1750).inf, tenueDe('OTr', 1830).inf, tenueDe('OT', 1830).cav, tenueDe('IGO', 1750), tenueDe('FR', 1750)], ['turban', 'janissaire', undefined, 'turban', undefined, undefined]);
   assert.equal(styleDe({}, { x: 1, y: 1 }, 'empire'), 'empire');   // (la France : sans théâtres)
 });

@@ -73,10 +73,15 @@ const SAISON = { hiver: 0, printemps: 1, 'été': 2, ete: 2, automne: 3 };
 const FERMES = 0.06, MOULINS = 0.02;   // part des hexagones cultivés qui portent une ferme, un moulin
 const epoqueDe = an => an < 1750 ? 'ancien' : an < 1789 ? 'lumieres' : an < 1816 ? 'empire' : 'industrie';
 // le style des quartiers d'une place ou d'une campagne : indien dans le cadre de l'Inde (QuartiersInde.js de web_engine_3D), sauf chez les
-// Européens (Goa et ses places, la capitale de Ceylan) ; ailleurs celui de l'époque. n : { x, y (cases), dept, type }
+// Européens (Goa et ses places, la capitale de Ceylan) ; en Orient (QuartiersOrient.js), ottoman ou, en Afrique du Nord, en Égypte et en
+// Syrie, maghreb ; ailleurs celui de l'époque. n : { x, y (cases), dept, type }
 export function styleDe(md, n, epoque) {
   const c = (md?.theatres || []).find(t => t.id === 'inde')?.cadre;
-  return c && n.x >= c[0] && n.x < c[0] + c[2] && n.y >= c[1] && n.y < c[1] + c[3] && n.dept !== 'IGO' && !(n.dept === 'ICY' && n.type === 'capitale') ? 'inde' : epoque;
+  if (c && n.x >= c[0] && n.x < c[0] + c[2] && n.y >= c[1] && n.y < c[1] + c[3]) return n.dept !== 'IGO' && !(n.dept === 'ICY' && n.type === 'capitale') ? 'inde' : epoque;
+  const e = (md?.theatres || []).find(t => t.id === 'europe')?.cadre;
+  if (!e || !['OT', 'CR', 'AL', 'TU', 'TR', 'MA'].includes(n.dept)) return epoque;
+  const x = n.x - e[0], y = n.y - e[1];   // (la Syrie à l'est de Chypre et au sud de l'Anatolie, l'Égypte plus au sud encore)
+  return n.dept === 'CR' || (n.dept === 'OT' && !(y > 655 || (y > 565 && x > 707))) ? 'ottoman' : 'maghreb';
 }
 // l'heure du jeu (carte/ambiance.js) en heure du moteur (Ambiance : lumière, ciel, fenêtres, lueurs)
 const HEURE = { matin: 8, midi: 13, soir: 19.2, nuit: 0.5 };
@@ -320,7 +325,7 @@ export class Plateau {
   // (avec les bâtiments achevés de ses emplacements : la place n'est rebâtie que si ce qu'on y voit change)
   // (et ses chantiers, au vingtième près : refaite quand un chantier avance, pas à chaque état)
   cleLieu(ns) {
-    if (ns?.qs) return `${ns.o}|${ns.f || 0}|${ns.lv?.[0] === 'incendie' ? 1 : 0}|${ns.qs.map(q => `${q[0]}${q[1]}${q[2]}${q[3] < 0 ? 'c' : q[3]}${q[4] || ''}`)}`;
+    if (ns?.qs) return `${ns.o}|${ns.f || 0}|${ns.lv?.[0] === 'incendie' ? 1 : 0}|${ns.us || 0}|${ns.qs.map(q => `${q[0]}${q[1]}${q[2]}${q[3] < 0 ? 'c' : q[3]}${q[4] || ''}`)}`;
     return ns ? `${ns.o}|${ns.f || 0}|${ns.lv?.[0] === 'incendie' ? 1 : 0}|${ns.chains?.filter(c => c.niveau > 0).map(c => c.bat) || ''}|${ns.chains ? ns.q?.filter(e => e.kind === 'slot').map(e => `${e.what}${e.lvl}:${Math.round(20 * e.left / (e.total || 1))}`) || '' : ''}` : '-';
   }
   majLieux(st) {
@@ -368,18 +373,19 @@ export class Plateau {
     // (les routes d'abord : les rues des quartiers vont à leur rencontre, Buildings.relier)
     const pres = !N.leger && this.q.decor, routes = new Set();
     if (pres) for (const [a, b] of this.chemins) { grid.cells[a].road = grid.cells[b].road = true; routes.add(a); routes.add(b); }
-    const quartier = (i, qid, etat, rot = 0, style = epoque) => {
+    const quartier = (i, qid, etat, rot = 0, style = epoque, usure = 0) => {
       const cell = grid.cells[i], type = `${style}_q_${qid}`;
       if (!cell || !X.CATALOG[type]) return false;
       if (cell.h < 0) cell.h = 0.14;   // (une place au bord de l'eau : jamais sous les flots)
-      return !!B.add(cell, type, { animate: false, force: true, variant: ETATS.indexOf(etat), rot });
+      const it = B.add(cell, type, { animate: false, force: true, variant: ETATS.indexOf(etat), rot }); if (it) it.usure = usure / 4;   // (façades ternies : ns.us)
+      return !!it;
     };
     for (const [id, p] of N.places) {
       const ns = this.lieux.get(id)?.ns, ruine = ns?.lv?.[0] === 'incendie', pop = ns?.pop ?? p.n.pop0 ?? 0;
       const niv = Math.min(3, paliers.filter(x => pop >= x[0]).length);
-      p.hex.forEach((k, j) => { const i = this.local(k); if (i >= 0) quartier(i, j ? 'residentiel' : p.n.type === 'fort' ? 'fort' : 'centre', ruine && !j ? 'ruine' : 'niveau' + (j ? Math.max(1, niv - 1) : niv), 0, styleDe(this.mp.m, p.n, epoque)); });
+      p.hex.forEach((k, j) => { const i = this.local(k); if (i >= 0) quartier(i, j ? 'residentiel' : p.n.type === 'fort' ? 'fort' : 'centre', ruine && !j ? 'ruine' : 'niveau' + (j ? Math.max(1, niv - 1) : niv), 0, styleDe(this.mp.m, p.n, epoque), ns?.us); });
     }
-    for (const [k, cle] of N.campagne) { const i = this.local(k); if (i < 0) continue; const t = N.g.liste[k]; if (styleDe(this.mp.m, { x: t.gx, y: t.gy }, epoque) === 'inde') quartier(i, 'agricole', 'niveau1', 0, 'inde'); else poser(i, cle, neutre); }
+    for (const [k, cle] of N.campagne) { const i = this.local(k); if (i < 0) continue; const t = N.g.liste[k], mp = this.mp, style = styleDe(mp.m, { x: t.gx, y: t.gy, dept: mp.deptCodes?.[mp.dept?.[(t.gy | 0) * mp.W + (t.gx | 0)] - 1] }, epoque); if (style !== epoque) quartier(i, 'agricole', 'niveau1', 0, style); else poser(i, cle, neutre); }
     // (SPEC-EMPIRE, module 4) les bâtiments des emplacements ; un chantier : le bâtiment monté jusqu'à son avancement sous ses
     // échafaudages, ouvriers au travail (maillageEnChantier de web_engine), gardé tant que son avancement ne change pas
     this.emp = this.emplacements(); this.sigEmp = this.emp.map(x => x[1]).join();
@@ -395,7 +401,7 @@ export class Plateau {
         const r = N.g.voisins(N.g.liste[k]).find(v => N.riviere[v.i]), ri = r ? this.local(r.i) : -1;
         if (ri >= 0 && X.CATALOG[`${style}_q_industrie_eau`]) { qid = 'industrie_eau'; rot = vers(cell, grid.cells[ri]) - X.QU.ROT_EAU; }
       }
-      quartier(i, qid, etat, rot, style);
+      quartier(i, qid, etat, rot, style, ns?.us);
     }
     for (const [, m] of this.chantiers) X.T.jeter(m.groupe);   // (les anciens chantiers dessinés à part : un quartier en chantier les remplace)
     this.chantiers = new Map();
@@ -429,7 +435,6 @@ export class Plateau {
   // compris ; assiégée et battue au canon (ns.sg.dmg ≥ 0,5), le pan qui fait face à l'assiégeant tombe : la brèche
   majMurs(epoque) {
     const A = e.anciens, grid = e.grid, N = this.N, f = this.fen, mp = this.mp; A.clear(); A.etat = { villes: [] };
-    X.KIT.style(epoque);
     const parPlace = new Map();
     for (const [id, k] of this.emp || []) { if (!parPlace.has(id)) parPlace.set(id, []); parPlace.get(id).push(k); }
     for (const [id, p] of N.places) {
@@ -447,8 +452,10 @@ export class Plateau {
         });
         if (best != null) breches = new Set([best]);
       }
+      X.KIT.style(styleDe(mp.m, p.n, epoque));   // (la pierre, les tours et les gardes du pays)
       A.remparts(cells[0], niv, cells, breches);
     }
+    X.KIT.style(epoque);
   }
   // la vie de web_engine (vie.js : passants des places, voyageurs et charrettes des routes, troupeaux et bergers, faune des
   // lisières, travaux des champs selon la saison, barques des rivières, bateaux, fenêtres la nuit) et, tout près du regard, la
@@ -631,7 +638,7 @@ export class Plateau {
     X.V.majClimat(); X.S.image(dt, e.time);
     e.scene.fog.near = 1e5; e.scene.fog.far = 2e5;   // (pas de brume de distance en vue de dessus : la brume de vallée reste)
     e.post.render(dt, e.time);
-    this.sale = false; this.tRendu = now;
+    this.sale = e.liaisons.dirty; this.tRendu = now;   // (les raccords et les faubourgs se font trois images plus tard : animations coupées, il faut encore les dessiner)
     return true;
   }
   // le temps qu'il fait sous la caméra (carte/ambiance.js) : la météo du moteur, qui y passe en douceur

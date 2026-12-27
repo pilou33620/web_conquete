@@ -159,9 +159,14 @@ pub fn play_month(g: &mut Game) {
             let ok = (0..n).find(|&i| E::affordable(g, &g.player.clone(), &choices.at(i).at("fx")));
             E::resolve(g, x.at("id").s(), ok.unwrap_or(n - 1), true);
         }
+        if !g.ais.contains_key(&g.player) {
+            // (il a rejoint le camp rebelle d'une guerre civile : une IA le mène aussi, sinon ses batailles attendraient sans fin)
+            let ai = conquete::ai::AI::new(g, &g.player.clone());
+            g.ais.insert(g.player.clone(), Some(ai));
+        }
         TT::advance(g, 1.0);
-        if g.tour.atb("stop") {
-            TT::go(g);
+        if g.tour.at("end").is_some() && g.speed_idx == 0 {
+            TT::go(g); // (« Continuer le mois », aussi après un grand moment qui met le temps en pause)
         }
     }
     panic!("AssertionError: le tour des IA ne finit pas");

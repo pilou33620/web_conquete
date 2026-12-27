@@ -27,10 +27,11 @@ const etoiles = n => `<span class="stars" title="Compétence ${n} sur 5">${'★'
 // P : me.politique ; reg : rules.regimes[P.regime] ; v : le nouvel impôt de la classe (0 à 1).
 export function estimeImpot(P, reg, classe, v) {
   const imp = { noblesse: P.classes.noblesse.impot, peuple: P.classes.peuple.impot }, neuf = { ...imp, [classe]: v };
+  const pese = i => i < 0.5 ? (i - 0.5) * (P.leger ?? 1) : i - 0.5;   // (P.leger : ce qu'apaise un impôt léger, la moitié sur les cartes à quartiers)
   const inj = i => Math.max(0, i.peuple - i.noblesse) * POL_INJUSTICE;
   const cibles = {};
   for (const k of CLASSES) {
-    cibles[k] = clamp(P.classes[k].cible + (neuf[k] - imp[k]) * POL_IMPOT * (reg?.sensible?.[k] ?? 1) + (k === 'peuple' ? inj(neuf) - inj(imp) : 0), 0, 100);
+    cibles[k] = clamp(P.classes[k].cible + (pese(neuf[k]) - pese(imp[k])) * POL_IMPOT * (reg?.sensible?.[k] ?? 1) + (k === 'peuple' ? inj(neuf) - inj(imp) : 0), 0, 100);
   }
   return { rendement: 0.6 + 0.8 * (neuf.noblesse + neuf.peuple) / 2, cibles };
 }

@@ -1,16 +1,20 @@
 //! Les règles des quartiers (src/quartiers.rs) : hexagones, prise quartier par quartier, ruines, besoins, automatique, plafonds.
 use conquete::diplomacy as D;
-use conquete::engine::{marine as M, Game};
+use conquete::engine::{marine as M, politique as PO, Game};
 use conquete::geo::{GeoMap, VERSION_FRANCE};
 use conquete::py::Val;
 use conquete::{cities as CT, dict, list, quartiers as QU, rules as R};
 use std::rc::Rc;
 
 fn partie() -> Game {
+    partie_de("1790")
+}
+
+fn partie_de(epoque: &str) -> Game {
     let d = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("geo_quartiers");
     std::fs::create_dir_all(&d).unwrap();
     std::env::set_var("CONQUETE_DATA", &d);
-    Game::new(Rc::new(GeoMap::new(VERSION_FRANCE)), "FPA", &Val::from("normal"), &Val::from(1), &Val::from("1790"))
+    Game::new(Rc::new(GeoMap::new(VERSION_FRANCE)), "FPA", &Val::from("normal"), &Val::from(1), &Val::from(epoque))
 }
 
 fn armee_de(g: &Game, camp: &str) -> Val {
@@ -50,6 +54,16 @@ fn quartiers() {
     let mieux = QU::humeur(&g, &cap);
     for c in ["eglise", "hospice"] { CT::slots(&cap).pop(c); }
     assert!(QU::humeur(&g, &cap).0 < mieux.0);
+    // … et ses façades se ternissent, tout à fait en 25 ans ; satisfaite, elle se rénove en 5 ans
+    let us = |g: &Game| { let d = dict! {}; QU::vue(g, &g.nodes.at(nid), &d); d.get_or("us", 0).i() };
+    for _ in 0..13 * 12 { QU::vieillir(&g); }
+    assert_eq!(us(&g), 2);
+    for _ in 0..13 * 12 { QU::vieillir(&g); }
+    assert_eq!(us(&g), 4);
+    CT::slots(&cap).set("eglise", 1);
+    assert_eq!(QU::humeur(&g, &cap).0, mieux.0);
+    for _ in 0..5 * 12 + 1 { QU::vieillir(&g); }
+    assert!(!cap.has("usure"));
 
     // la prise : une armée énorme devant une ville neutre à trois quartiers
     let v = g.nodes.iter().find(|n| n.at("owner") == R::NEUTRAL && g.geo.nodes.at(n.at("id")).at("type") == "ville").unwrap();
@@ -211,4 +225,25 @@ fn capitale_prise_traite_sans_offre_perimee() {
     assert_eq!(g.proposals.iter().map(|p| p.ats("frm")).collect::<Vec<_>>(), ["FLY"]);
     let texte = |g: &Game| g.events.iter().map(|e| e.ats("text")).filter(|t| t.starts_with("Paix signée")).collect::<Vec<_>>();
     assert!(texte(&g).iter().all(|t| t.contains("60 tours")) && !texte(&g).is_empty(), "{:?}", texte(&g));
+}
+
+#[test]
+fn ia_ruinee_revolution() {
+    // en 1760, un camp ruiné, battu et las de la guerre finit par connaître une révolution ; un camp en paix et à l'aise, non
+    let mut g = partie_de("1700");
+    g.t += 60.0 * 365.25;
+    assert_eq!(g.year() as i64, 1760);
+    let f = g.factions.at("FNI");
+    let mois = |g: &mut Game, ruine: bool| {
+        for m in 1..=24 {
+            f.set("banqueroute", ruine);
+            f.set("weary", if ruine { 80.0 } else { 0.0 });
+            if ruine { PO::choc(g, "FNI", &dict! {"peuple" => 4, "noblesse" => 4}); } // (deux défaites par mois)
+            PO::mois(g, conquete::engine::Date { year: 1760, month: (m - 1) % 12 + 1, day: 1 });
+        }
+    };
+    mois(&mut g, false);
+    assert_eq!(f.at("politique").get_or("revolutions", 0), 0i64);
+    mois(&mut g, true);
+    assert!(f.at("politique").get_or("revolutions", 0) > 0i64, "{}", f.at("politique").at("classes"));
 }

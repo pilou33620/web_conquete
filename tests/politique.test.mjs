@@ -54,6 +54,8 @@ test('effet attendu d’un impôt de classe : rendement et mécontentement visé
   assert.equal(Math.round(e.cibles.peuple * 10) / 10, Math.round((61 - 36.4 - 6) * 10) / 10);
   assert.equal(e.cibles.noblesse, 10, 'la noblesse ne bouge pas');
   assert.equal(estimeImpot(P, REGIMES.absolue, 'noblesse', 0).cibles.noblesse, 0, 'borné à 0');
+  // un impôt léger n'apaise que de moitié sur les cartes à quartiers (P.leger) : (0,3 + 0,1 × 0,5) × 70 × 1,3, et 6 d'injustice en moins
+  assert.ok(Math.abs(estimeImpot({ ...P, leger: 0.5 }, REGIMES.absolue, 'peuple', 0.4).cibles.peuple - (61 - 0.35 * 91 - 6)) < 1e-6);
 });
 
 test('le camp rebelle prend place parmi les camps : nom, couleur, capitale ; l’en-tête suit le joueur', () => {

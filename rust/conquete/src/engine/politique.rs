@@ -231,6 +231,28 @@ pub fn choc(g: &Game, code: &str, d: &Val) {
     }
 }
 
+/// Les seuils (émeutes, révolution) : plus bas sur les cartes à quartiers, où l'IA sait garder ses sujets juste en dessous des autres.
+pub fn seuils(g: &Game) -> (f64, f64) {
+    if crate::quartiers::actif(g) { (R::SEUIL_EMEUTE - 10.0, R::SEUIL_REVOLUTION - 14.0) } else { (R::SEUIL_EMEUTE, R::SEUIL_REVOLUTION) }
+}
+
+/// Les idées nouvelles (cartes à quartiers) : ce qu'une classe reproche au régime, de rien en 1750 à IDEES en 1789, puis de
+/// moins en moins après 1870. Le peuple veut une constitution puis la république, la noblesse d'une république veut un roi ;
+/// en Inde, moitié moins. Sans elles, aucun camp ne se révoltait en deux siècles.
+fn idees(g: &Game, code: &str, regime: &str, classe: &str) -> f64 {
+    if !crate::quartiers::actif(g) {
+        return 0.0;
+    }
+    let y = g.year();
+    let k = ((y - 1750.0) / 39.0).clamp(0.0, 1.0) * (1.0 - (y - 1870.0) / 60.0).clamp(0.0, 1.0);
+    let part = match (regime, classe) {
+        ("absolue", "peuple") => 1.0,
+        ("constitutionnelle", "peuple") | ("republique", "noblesse") => 0.5,
+        _ => 0.0,
+    };
+    R::POL_IDEES * k * part * if R::theatre_du_pays(R::pays_de(code)) == Some("inde") { 0.5 } else { 1.0 }
+}
+
 /// La cible du mécontentement de chaque classe et ses raisons [(texte, valeur)].
 pub fn cible(g: &Game, code: &str) -> Vec<(f64, Vec<(String, f64)>)> {
     let f = g.factions.at(code);
@@ -247,12 +269,17 @@ pub fn cible(g: &Game, code: &str) -> Vec<(f64, Vec<(String, f64)>)> {
     let weary = f.get_or("weary", 0.0).f();
     let k_impot = (1.0 + g.mod_(code, "tax_unrest", 0.0)).max(0.0); // (le cadastre adoucit les impôts lourds)
     let (imp_n, imp_p) = (p.at("classes").at("noblesse").atf("impot"), p.at("classes").at("peuple").atf("impot"));
+    let quartiers = crate::quartiers::actif(g);
     let mut out = vec![];
     for c in CLASSES {
         let mut r: Vec<(String, f64)> = vec![(format!("Régime : {}", reg.at("label").s().to_lowercase()), reg.at("base").atf(c))];
+        let id = idees(g, code, &p.ats("regime"), c);
+        if id >= 0.5 {
+            r.push((if c == "peuple" { "Idées nouvelles (liberté, constitution)" } else { "Nostalgie de la monarchie" }.to_string(), id));
+        }
         let imp = p.at("classes").at(c).atf("impot");
         let x = (imp - 0.5) * R::POL_IMPOT * reg.at("sensible").atf(c);
-        r.push(("Impôts".to_string(), if x > 0.0 { x * k_impot } else { x }));
+        r.push(("Impôts".to_string(), if x > 0.0 { x * k_impot } else if quartiers { x * R::POL_IMPOT_LEGER } else { x }));
         if c == "peuple" && imp_p > imp_n {
             r.push(("Injustice fiscale (la noblesse paie moins)".to_string(), (imp_p - imp_n) * R::POL_INJUSTICE));
         }
@@ -266,7 +293,7 @@ pub fn cible(g: &Game, code: &str) -> Vec<(f64, Vec<(String, f64)>)> {
             r.push(("Famine".to_string(), 15.0));
         }
         if f.getb("banqueroute") {
-            r.push(("Trésor vide".to_string(), if c == "peuple" { 5.0 } else { 10.0 }));
+            r.push(("Trésor vide".to_string(), if quartiers { R::POL_RUINE } else if c == "peuple" { 5.0 } else { 10.0 }));
         }
         if eglises > 0 && c == "peuple" {
             r.push(("Églises".to_string(), -12.0 * (eglises as f64 / places).min(1.0)));
@@ -336,13 +363,13 @@ fn mois_camp(g: &mut Game, code: &str, d: Date) {
         let avant = cl.atf("mecontentement");
         let m = avant + (t - avant) * R::POL_VITESSE;
         cl.set("mecontentement", py::round_n(m, 2));
-        cl.set("mois", if m >= R::SEUIL_REVOLUTION { cl.ati("mois") + 1 } else { 0 });
-        if avant < R::SEUIL_EMEUTE && m >= R::SEUIL_EMEUTE {
+        cl.set("mois", if m >= seuils(g).1 { cl.ati("mois") + 1 } else { 0 });
+        if avant < seuils(g).0 && m >= seuils(g).0 {
             let t = format!(
                 "Émeutes : {} gronde (mécontentement {} %). L'ordre public se dégrade ; au-delà de {} %, une révolution menace.",
                 R::CLASSES().at(*c).ats("label").to_lowercase().replace("noblesse", "la noblesse").replace("peuple", "le peuple"),
                 py::int(m),
-                R::SEUIL_REVOLUTION
+                seuils(g).1
             );
             if joueur {
                 g.log("revolte", &t, &dict! {"who" => code, "important" => true});
@@ -456,7 +483,7 @@ pub fn chance_repression(g: &Game, code: &str, classe: &str) -> f64 {
     let just = p.at("cabinet").get("justice");
     let comp = if just.is_dict() { just.atf("competence") } else { 0.0 };
     let m = p.at("classes").at(classe).atf("mecontentement");
-    let x = 0.35 + R::REGIMES().at(p.at("regime")).atf("repression") + 0.04 * comp + 0.2 * tenues - (m - R::SEUIL_REVOLUTION).max(0.0) / 100.0;
+    let x = 0.35 + R::REGIMES().at(p.at("regime")).atf("repression") + 0.04 * comp + 0.2 * tenues - (m - seuils(g).1).max(0.0) / 100.0;
     py::round_n(borne(x, 0.1, 0.85), 2)
 }
 
@@ -909,7 +936,7 @@ pub fn vue(g: &Game, code: &str) -> Val {
     for (c, (t, raisons)) in CLASSES.iter().zip(cibles) {
         let cl = p.at("classes").at(*c);
         let m = cl.atf("mecontentement");
-        let etat = if m >= R::SEUIL_REVOLUTION { "revolution" } else if m >= R::SEUIL_EMEUTE { "emeutes" } else if m >= R::POL_ORDRE { "agitation" } else { "calme" };
+        let etat = if m >= seuils(g).1 { "revolution" } else if m >= seuils(g).0 { "emeutes" } else if m >= R::POL_ORDRE { "agitation" } else { "calme" };
         let raisons: Val = raisons.into_iter().filter(|r| r.1.abs() >= 0.5).map(|(t, v)| dict! {"texte" => t, "valeur" => py::round_n(v, 1)}).collect();
         classes.set(*c, dict! {"mecontentement" => py::round_n(m, 1), "impot" => cl.at("impot"), "cible" => py::round_n(t, 1),
                               "mois" => cl.at("mois"), "etat" => etat, "raisons" => raisons});
@@ -918,7 +945,7 @@ pub fn vue(g: &Game, code: &str) -> Val {
     let rebelles = format!("{code}r");
     let rev = p.get("revolution");
     let attente = g.pending_ev.iter().find(|x| x.at_is("ev", "revolution") || x.at_is("ev", "guerre_civile")).map(|x| x.at("ev"));
-    dict! {
+    let d = dict! {
         "regime" => p.at("regime"), "cabinet" => cabinet,
         "candidats" => p.at("candidats").iter().map(|m| vue_ministre(g, &m)).collect::<Val>(),
         "classes" => classes,
@@ -927,9 +954,13 @@ pub fn vue(g: &Game, code: &str) -> Val {
         "repit" => TT::tours_left(g, p.get_or("repit", 0.0).f()),
         "rebelle_de" => p.get("rebelle_de"),
         "rebelles" => if g.factions.has(rebelles.as_str()) && g.factions.at(rebelles.as_str()).atb("alive") { Val::from(rebelles) } else { Val::None },
-        "seuils" => dict! {"agitation" => R::POL_ORDRE, "emeute" => R::SEUIL_EMEUTE, "revolution" => R::SEUIL_REVOLUTION, "mois" => R::REVOLUTION_MOIS},
+        "seuils" => dict! {"agitation" => R::POL_ORDRE, "emeute" => seuils(g).0, "revolution" => seuils(g).1, "mois" => R::REVOLUTION_MOIS},
         "revolutions" => p.get_or("revolutions", 0), "guerres_civiles" => p.get_or("guerres_civiles", 0)
+    };
+    if crate::quartiers::actif(g) {
+        d.set("leger", R::POL_IMPOT_LEGER);
     }
+    d
 }
 
 /// Le résumé pour les autres camps : régime, mécontentement de chaque classe ; et, pour un camp rebelle, de quoi le

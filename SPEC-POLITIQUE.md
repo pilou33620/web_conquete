@@ -98,6 +98,10 @@ donnée. **Coût** : chaque module ne ralentit pas le tour des IA de plus de 10 
   le joueur choisit (réprimer, céder, abdiquer) ; si elle gagne, changement de régime (peuple → république ; noblesse →
   monarchie absolue) ; **guerre civile** possible : une partie des places et des armées passe à un camp rebelle qui porte
   le nouveau régime ; le joueur peut choisir de jouer le camp révolutionnaire.
+- **France et Monde (cartes à quartiers)** : les idées nouvelles (`idees`, de 1750 à 1789, puis de moins en moins après 1870) montent le peuple
+  contre la monarchie absolue et la noblesse contre la république ; un impôt léger n'apaise que de moitié (`POL_IMPOT_LEGER`) ; un trésor vide
+  fâche les deux classes (`POL_RUINE`) ; émeutes à 60 et révolution à 66 au lieu de 70 et 80 (`seuils`). L'IA a un agent de plus par type
+  toutes les 40 places. Les autres cartes gardent leurs réglages.
 - **IA** (`ai/politique.rs`) : règle ses impôts par classe, nomme des ministres compétents, réprime ou cède selon sa
   personnalité.
 - **Vue** : `me.politique` complet, résumé (`regime`, mécontentements) pour les autres camps ; commandes `{cmd:

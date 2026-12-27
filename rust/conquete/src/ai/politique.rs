@@ -28,7 +28,7 @@ pub fn mois(g: &mut Game, code: &str, d: Date) {
     let (mn, mp) = (cl.at("noblesse").atf("mecontentement"), cl.at("peuple").atf("mecontentement"));
     let (n, pe) = (cl.at("noblesse").atf("impot"), cl.at("peuple").atf("impot"));
     // la classe la plus fâchée paie un peu moins, l'autre un peu plus (la moyenne ne bouge pas)
-    let danger = R::SEUIL_EMEUTE - 5.0;
+    let danger = PO::seuils(g).0 - 5.0;
     let d_ = if (mp > danger && mp > mn) || mp - mn > 15.0 {
         0.05_f64.min(1.0 - n).min(pe)
     } else if (mn > danger && mn > mp) || mn - mp > 15.0 {

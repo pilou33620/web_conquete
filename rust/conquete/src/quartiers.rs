@@ -631,6 +631,7 @@ pub fn mois(g: &mut Game) {
             }
         }
     }
+    vieillir(g);
     for (code, f) in g.factions.items() {
         let code = code.string();
         if !f.atb("alive") {
@@ -659,10 +660,27 @@ pub fn mois(g: &mut Game) {
     }
 }
 
+/// Les façades (`usure`, 0 à 1, absente quand elles sont neuves) : une ville à qui il manque quelque chose se ternit en
+/// USURE_ANS ans, une ville contente se rénove en RENOVATION_ANS. Cela se voit sur la carte, sans autre effet.
+const USURE_ANS: f64 = 25.0;
+const RENOVATION_ANS: f64 = 5.0;
+pub fn vieillir(g: &Game) {
+    for n in g.nodes.iter() {
+        let u = n.get_or("usure", 0.0).f();
+        let manque = besoins(g, &n).iter().any(|b| !b.1);
+        let v = if manque { (u + 1.0 / (12.0 * USURE_ANS)).min(1.0) } else { u - 1.0 / (12.0 * RENOVATION_ANS) };
+        if v > 0.0 {
+            n.set("usure", py::round_n(v, 4));
+        } else if u > 0.0 {
+            n.pop("usure");
+        }
+    }
+}
+
 // ------------------------------------------------------------------ vues
 
 /// Ce que la carte montre d'une place : `qs` [[chaîne, niveau, hexagone ou −1, état, occupant ou null]…] ; état : 0 debout,
-/// 1 en ruine, ou l'avancement d'un chantier (−1 à 0, exclu). `qd` : défense perdue (%) quand des quartiers sont pris.
+/// 1 en ruine, ou l'avancement d'un chantier (−1 à 0, exclu). `us` : usure des façades (vieillir). `qd` : défense perdue (%) quand des quartiers sont pris.
 pub fn vue(g: &Game, n: &Val, d: &Val) {
     if !actif(g) {
         return;
@@ -680,6 +698,10 @@ pub fn vue(g: &Game, n: &Val, d: &Val) {
     }).collect();
     if l.truthy() {
         d.set("qs", l);
+    }
+    let u = (n.get_or("usure", 0.0).f() * 4.0).floor() as i64;
+    if u > 0 {
+        d.set("us", u); // (l'usure des façades, de 1 à 4)
     }
     if !tenus.is_empty() {
         d.set("qd", py::round((1.0 - defense_k(n)) * 100.0));

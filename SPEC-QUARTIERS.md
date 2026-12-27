@@ -51,6 +51,8 @@ deux cartes (`actif`) : l'Aquitaine et les théâtres seuls gardent leurs règle
 - **Le terrain compte** : manufactures près d'une rivière +25 %, port au bord de l'eau et marché près d'une rivière +15 %, caserne sur les
   collines +20 %, marais −20 %… Le joueur choisit l'hexagone (en or : bon terrain), collé à la ville ou à l'un de ses quartiers.
 - **Habitants** : trois besoins par ville (vivres, foi et soins, travail), qui jouent sur l'ordre public et la croissance.
+- **Façades** (`vieillir`) : une ville à qui il manque quelque chose se ternit en 25 ans, une ville contente se rénove en 5 ans (`ns.us`, de 1 à 4) ;
+  cela se voit sur la carte et dans le panneau de la ville, sans autre effet.
 - **Mode automatique** : par défaut pour toutes les villes sauf la capitale ; la ville relève ses ruines, comble ses besoins, suit sa politique,
   sans dépasser le niveau 2, deux chantiers par mois et 35 % du trésor.
 - **Limite de construction** (`PALIERS`) : bourg 1 quartier, ville 2, grande ville 3, métropole 4, et 2 de plus pour une capitale.

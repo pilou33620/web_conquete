@@ -1440,6 +1440,9 @@ py_const!(MINISTRE_TRAITS, dict!{
 });
 pub const POL_IMPOT: f64 = 70.0;   // mécontentement par point d'impôt au-dessus (ou au-dessous) de 0,5, avant la sensibilité du régime
 pub const POL_INJUSTICE: f64 = 15.0;   // le peuple taxé plus que la noblesse : par point d'écart
+pub const POL_IDEES: f64 = 34.0;   // (cartes à quartiers) idées nouvelles, de 1789 à 1870 : mécontentement du peuple en monarchie absolue
+pub const POL_IMPOT_LEGER: f64 = 0.5;   // (cartes à quartiers) un impôt léger n'apaise que de moitié : on n'achète pas la paix civile en ne taxant plus personne
+pub const POL_RUINE: f64 = 20.0;   // (cartes à quartiers) le trésor vide : rentes et soldes impayées, les deux classes grondent
 pub const POL_VITESSE: f64 = 0.2;   // part de l'écart à la cible comblée chaque mois
 pub const POL_CHOC_OUBLI: f64 = 0.85;   // un choc (défaite, renvoi, événement) s'efface de 15 % par mois
 pub const POL_ORDRE: f64 = 55.0;   // au-delà, le mécontentement d'une classe pèse sur l'ordre public…

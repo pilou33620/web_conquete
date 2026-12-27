@@ -36,8 +36,8 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
 
 ## 4. Page et rendu (web_engine_3D d'abord, règle du joueur)
 
-- **Villes d'Inde** : un seul style indien de 1700 à 1899 (`styleDe`, `QuartiersInde.js`) ; les remparts extérieurs, les
-  soldats et les vignettes du panneau de la place restent européens ; Empire ottoman et Afrique du Nord : bâtiments européens.
+- **Villes d'Inde et d'Orient** : un seul style indien, un ottoman et un maghrébin de 1700 à 1899 (`styleDe`) ; les vignettes du
+  panneau de la place restent européennes.
 - **Carte** : noms des chenaux des Grands Lacs (Sainte-Marie, Sainte-Claire, Détroit) ; petits lacs étroits devenus de
   la terre aux niveaux 4 et 8 cases (vérifier Finlande et Canada) ; quelques traits sur le ruban du Saint-Laurent de très
   près ; lagune de Venise et rades bretonnes plus petites qu'une case de 5 km.

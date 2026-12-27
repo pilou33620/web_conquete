@@ -15,7 +15,8 @@ use crate::cities as CT;
 use crate::tup;
 
 const PAS: f64 = 15.0; // jours entre deux coups d'œil
-const PAR_TYPE: i64 = 2; // agents de chaque type au plus
+const PAR_TYPE: i64 = 2; // agents de chaque type au plus (cartes à quartiers : un de plus par PLACES_PAR_AGENT places)
+const PLACES_PAR_AGENT: i64 = 40;
 const OUBLI: f64 = 90.0; // jours avant de chercher de nouveau un chemin vers une cible injoignable
 
 pub fn jouer(g: &mut Game, ai: &mut AI) {
@@ -37,6 +38,7 @@ pub fn jouer(g: &mut Game, ai: &mut AI) {
 fn recruter(g: &mut Game, code: &str, guerre: bool) {
     let livres = g.factions.at(code).at("res").atf("livres");
     let agitee = g.owned_nodes(code).iter().any(|n| n.atf("stab") < 0.55);
+    let par_type = PAR_TYPE + if crate::quartiers::actif(g) { g.owned_nodes(code).len() as i64 / PLACES_PAR_AGENT } else { 0 };
     let mut ordre = vec![];
     if guerre {
         ordre.push("espion");
@@ -46,7 +48,7 @@ fn recruter(g: &mut Game, code: &str, guerre: bool) {
     }
     ordre.extend(["gentilhomme", "diplomate", "espion"]);
     for typ in ordre {
-        if livres < R::AGENTS().at(typ).atf("cout") + 400.0 || AG::effectif(g, code, typ) >= PAR_TYPE {
+        if livres < R::AGENTS().at(typ).atf("cout") + 400.0 || AG::effectif(g, code, typ) >= par_type {
             continue;
         }
         let ici = g.owned_nodes(code).iter().map(|n| n.ati("id")).find(|&nid| AG::peut_recruter(g, code, nid, &Val::from(typ)).0);
