@@ -1,5 +1,5 @@
 //! Chaque théâtre de geo::THEATRES se charge : sa carte se fait, ses pays ont leurs moyens, leurs maisons et leur culture,
-//! une capitale chacun, et ils sont à l'écran de départ (R::MODES) ; ses routes restent hors de l'eau, sans doublon, avec leurs
+//! une capitale chacun ; l'écran de départ (R::MODES) n'offre que la France et le monde ; ses routes restent hors de l'eau, sans doublon, avec leurs
 //! ponts (routes_des_theatres). (Le cache des cartes dans CARGO_TARGET_TMPDIR/geo,
 //! comme tests/geo.rs ; l'Europe en détail : tests/europe.rs.)
 
@@ -22,13 +22,13 @@ fn dossier() {
 fn chaque_theatre_se_charge() {
     let _verrou = VERROU.lock().unwrap_or_else(|e| e.into_inner());
     dossier();
+    assert_eq!(R::MODES().iter().map(|m| m.ati("geo")).collect::<Vec<_>>(), [geo::VERSION_FRANCE, geo::VERSION_MONDE], "l'écran de départ");
     let mut codes: HashSet<String> = HashSet::new();
     let mut ids: HashSet<&str> = HashSet::new();
     for t in geo::THEATRES {
         assert!(t.geo >= 5 && ids.insert(t.id), "{} : numéro ou id déjà pris", t.id);
-        assert!(R::MODES().iter().any(|m| m.at("geo") == t.geo && m.at("nom") == t.nom), "{} : pas à l'écran de départ", t.id);
         let g = GeoMap::new(t.geo);
-        assert_eq!((g.km_case, g.suffixe.clone()), (5.0, format!("_v{}", t.geo)), "{}", t.id);
+        assert_eq!((g.km_case, g.suffixe.clone()), (if t.geo == geo::VERSION_FRANCE { 3.0 } else { 5.0 }, format!("_v{}", t.geo)), "{}", t.id);
         assert!(g.theatre.is_some_and(|x| x.id == t.id));
         let pays = R::pays(t.geo);
         assert!(!pays.is_empty(), "{} : aucun pays", t.id);

@@ -47,6 +47,7 @@ pub const CACHE_VERSION: i64 = 8;
 pub const VERSION: i64 = 2; // 2 : l'Aquitaine (la carte par défaut) ; 1 : le Sud-Ouest des anciennes parties ; 3 et 4 (toute la France) retirées le 22/11/2026
 
 pub const VERSION_EUROPE: i64 = 5; // le théâtre d'Europe (SPEC-FRANCE.md, étape 2) : ce qui ne vaut que pour lui (BACS_5, relief et climats écrits à la main, MERS_5)
+pub const VERSION_FRANCE: i64 = 14; // le théâtre de France, la carte par défaut du serveur (13 camps, à 3 km la case) : relief de _terrain_france, villes neutres au départ (Game::new)
 pub const GEN_THEATRE: i64 = 3; // (3 : routes hors de l'eau, ponts sur leur tracé, routes doublées confondues, 23/11/2026)
 // (à augmenter quand le calcul de la carte d'un théâtre change : relief, végétation, routes ; son cache est alors refait)
 
@@ -110,6 +111,10 @@ pub const THEATRES: &[Theatre] = &[
         carte: include_str!("../../../game/data/indes_orientales.json"), places: include_str!("../../../game/data/places_indes_orientales.json"),
         pays: include_str!("../../../game/data/pays_indes_orientales.json"), epoques: include_str!("../../../game/data/epoques_indes_orientales.json"),
         cultures: include_str!("../../../game/data/cultures_indes_orientales.json") },
+    Theatre { geo: 14, id: "france", nom: "France", mot: "région", de: "de France", le: "la France", tout: "Toute la France",
+        carte: include_str!("../../../game/data/france.json"), places: include_str!("../../../game/data/places_france.json"),
+        pays: include_str!("../../../game/data/pays_france.json"), epoques: include_str!("../../../game/data/epoques_france.json"),
+        cultures: include_str!("../../../game/data/cultures_france.json") },
 ];
 
 /// Le théâtre de cette géographie (None pour l'Aquitaine et les anciennes cartes ; MONDE pour la carte monde).
@@ -350,6 +355,36 @@ pub const ROYALES_5: usize = 6; // routes de poste : de chaque capitale à ses s
 /// remplace « Détroit » sur l'arête.
 pub const BACS_5: [(&str, &str, &str); 4] =
     [("Grand Belt", "Roskilde", "Odense"), ("Petit Belt", "Odense", "Fredericia"), ("Øresund", "Copenhague", "Malmö"), ("Øresund", "Elseneur", "Helsingborg")];
+// (le théâtre de France) crêtes, massifs et paysages, repris de web_engine_3D (outils/france.mjs : CRETES, MASSIFS, REGIONS)
+type Crete = (f64, &'static [(f64, f64, f64)]);
+const CRETES_FRANCE: &[Crete] = &[
+    (35.0, &[(43.85, 7.45, 1500.0), (44.1, 7.2, 2700.0), (44.45, 6.9, 3100.0), (44.85, 6.6, 3500.0), (45.3, 6.75, 3600.0), (45.83, 6.86, 4600.0), (46.0, 7.6, 4300.0), (46.5, 8.1, 4000.0), (46.65, 9.0, 3200.0), (46.8, 9.8, 3000.0)]),
+    (22.0, &[(44.15, 5.75, 1600.0), (44.75, 5.55, 2000.0), (45.25, 5.85, 2000.0), (45.65, 6.2, 2100.0), (46.0, 6.45, 2400.0), (46.3, 6.8, 2200.0)]),
+    (20.0, &[(45.15, 6.05, 2800.0), (44.9, 6.3, 3900.0), (44.65, 6.35, 3000.0)]),
+    (28.0, &[(43.32, -1.6, 700.0), (43.05, -1.0, 2000.0), (42.85, -0.4, 3000.0), (42.75, 0.1, 3200.0), (42.63, 0.66, 3400.0), (42.6, 1.45, 2950.0), (42.5, 2.05, 2900.0), (42.48, 2.5, 2750.0), (42.45, 3.05, 1100.0)]),
+    (22.0, &[(46.2, 5.9, 1700.0), (46.55, 6.15, 1500.0), (47.0, 6.6, 1250.0), (47.35, 7.05, 900.0)]),
+    (16.0, &[(47.75, 6.95, 1250.0), (47.9, 7.0, 1420.0), (48.15, 7.1, 1300.0), (48.45, 7.2, 1000.0), (48.85, 7.3, 550.0)]),
+    (16.0, &[(47.85, 8.05, 1490.0), (48.3, 8.25, 1100.0), (48.7, 8.4, 900.0)]),
+    (16.0, &[(42.95, 9.35, 1300.0), (42.6, 9.0, 2400.0), (42.38, 8.95, 2700.0), (42.1, 9.1, 2300.0), (41.8, 9.2, 2100.0), (41.5, 9.15, 1300.0)]),
+    (25.0, &[(44.4, 8.6, 1100.0), (44.3, 9.6, 1700.0), (44.2, 10.4, 2100.0)]),
+];
+const MASSIFS_FRANCE: &[(f64, f64, f64, f64)] = &[
+    (45.35, 2.9, 950.0, 90.0), (45.06, 2.7, 1850.0, 28.0), (45.53, 2.81, 1880.0, 22.0), (45.78, 2.95, 1450.0, 14.0), (44.65, 3.0, 1450.0, 30.0), (44.85, 3.45, 1500.0, 28.0),
+    (44.4, 3.75, 1650.0, 32.0), (45.65, 3.8, 1600.0, 22.0), (45.35, 4.6, 1400.0, 16.0), (44.9, 4.2, 1750.0, 22.0), (43.45, 2.4, 1100.0, 22.0), (45.65, 2.0, 950.0, 50.0), (44.2, 3.2, 1000.0, 38.0),
+    (47.1, 4.0, 850.0, 28.0), (50.0, 4.8, 550.0, 45.0), (50.3, 6.8, 700.0, 45.0), (48.4, -3.9, 480.0, 26.0), (48.6, -0.5, 480.0, 32.0),
+    (43.25, 6.3, 700.0, 20.0), (43.45, 5.7, 1000.0, 18.0), (44.17, 5.28, 1900.0, 14.0), (43.8, 5.4, 1100.0, 14.0), (44.1, 6.4, 2100.0, 40.0), (43.9, 7.0, 1800.0, 30.0),
+    (47.8, 5.0, 520.0, 42.0), (47.2, 4.8, 600.0, 18.0), (48.7, 6.3, 420.0, 45.0), (46.0, 4.5, 800.0, 25.0), (45.75, 4.45, 900.0, 18.0), (46.8, 7.5, 900.0, 60.0),
+];
+/// (le terrain visé, lat, lon, rayon en km), le premier qui convient l'emporte
+const PAYSAGES_FRANCE: &[(u8, f64, f64, f64)] = &[
+    (MARAIS, 43.55, 4.55, 20.0), (MARAIS, 46.35, -1.0, 18.0), (MARAIS, 47.35, -2.2, 12.0), (MARAIS, 46.0, 5.0, 16.0), (MARAIS, 50.8, 2.25, 14.0), // Camargue, Marais poitevin, Brière, Dombes, wateringues
+    (VIGNE, 44.95, -0.4, 38.0), (VIGNE, 47.1, 4.85, 18.0), (VIGNE, 49.05, 4.0, 20.0), (VIGNE, 47.3, 0.4, 30.0), (VIGNE, 43.35, 3.2, 45.0), (VIGNE, 44.3, 4.8, 25.0), (VIGNE, 48.15, 7.4, 14.0), (VIGNE, 45.7, -0.3, 24.0), (VIGNE, 46.1, 4.7, 16.0),
+    (LANDE, 44.1, -0.7, 60.0), (LANDE, 47.95, -3.0, 45.0), (LANDE, 44.3, 3.3, 25.0), // Landes de Gascogne, landes de Lanvaux, causses
+    (FORET, 44.4, -0.95, 60.0), (FORET, 47.55, 1.9, 38.0), (FORET, 47.95, 2.1, 20.0), (FORET, 48.4, 2.65, 16.0), (FORET, 48.65, 1.8, 16.0), (FORET, 49.35, 2.9, 18.0), (FORET, 49.1, 4.95, 20.0),
+    (FORET, 48.4, 4.6, 20.0), (FORET, 47.0, 5.5, 26.0), (FORET, 49.75, 4.7, 35.0), (FORET, 48.0, 6.8, 45.0), (FORET, 48.55, 0.2, 30.0), (FORET, 46.75, 2.7, 22.0), (FORET, 45.1, 0.6, 40.0),
+    (PLAINE, 48.25, 1.6, 50.0), (PLAINE, 48.65, 3.1, 40.0), (PLAINE, 48.9, 4.25, 45.0), (PLAINE, 49.8, 2.6, 60.0), (PLAINE, 49.1, -0.3, 25.0), (PLAINE, 50.6, 3.0, 40.0), (PLAINE, 48.3, 7.55, 25.0),
+    (PLAINE, 45.9, 3.3, 20.0), (PLAINE, 43.5, 1.8, 35.0), (PLAINE, 46.55, 0.2, 35.0), (PLAINE, 46.95, 2.25, 30.0), (PLAINE, 49.5, 1.0, 35.0),
+];
 pub const GABRIEL_5: f64 = 100.0; // (cases) les places voisines se cherchent jusque-là (40 sur les cartes au kilomètre) : la Russie, le Sahara
 pub const RELIER_5: f64 = 250.0; // (cases) et un morceau du réseau se raccorde jusque-là, par la terre (60 ailleurs)
 pub const EAU_ROUTE_5: f64 = 400.0; // (un théâtre) coût d'une demi-case d'eau pour le tracé d'une route (40 ailleurs : elle coupait les baies)
@@ -1563,7 +1598,11 @@ impl GeoMap {
             let (x, y) = (i as f64 + 0.5, j as f64 + 0.5);
             let (lat, lon) = (self.lat_of(y), self.lon_of(x));
             if self.theatre.is_some() {
-                terrain[c] = if self.version == VERSION_EUROPE { GeoMap::_terrain5(x, y, lat, lon, d_ocean[c], d_riv[c]) } else { GeoMap::_terrain_theatre(x, y) };
+                terrain[c] = match self.version {
+                    VERSION_EUROPE => GeoMap::_terrain5(x, y, lat, lon, d_ocean[c], d_riv[c]),
+                    VERSION_FRANCE => GeoMap::_terrain_france(x, y, lat, lon, d_ocean[c], d_riv[c]),
+                    _ => GeoMap::_terrain_theatre(x, y),
+                };
                 continue;
             }
             let mut e = GeoMap::_elev(lat, lon) + (fbm(x / 22.0, y / 22.0, 11, 4) - 0.5) * 0.42;
@@ -1812,6 +1851,65 @@ impl GeoMap {
             return FORET;
         }
         t
+    }
+
+    /// (le théâtre de France) L'altitude en mètres : crêtes (une demi-largeur en km, des points lat, lon, m) et massifs (lat,
+    /// lon, m, rayon en km) écrits à la main, les mêmes que ceux du moteur 3D (web_engine_3D, outils/france.mjs).
+    fn _altitude_france(lat: f64, lon: f64) -> f64 {
+        let kx = 111.32 * radians(46.5).cos();
+        let mut m = 80.0;
+        for &(w, p) in CRETES_FRANCE {
+            for ab in p.windows(2) {
+                let (a, b) = (ab[0], ab[1]);
+                let (ux, uy) = ((b.1 - a.1) * kx, (b.0 - a.0) * KY);
+                let (px, py_) = ((lon - a.1) * kx, (lat - a.0) * KY);
+                let t = ((px * ux + py_ * uy) / (ux * ux + uy * uy)).clamp(0.0, 1.0);
+                let d = py::hypot(px - t * ux, py_ - t * uy);
+                m = max2(m, (a.2 + (b.2 - a.2) * t) * (-py::pow(d / w, 2.0)).exp());
+            }
+        }
+        for &(la, lo, alt, r) in MASSIFS_FRANCE {
+            let d = py::hypot((lon - lo) * kx, (lat - la) * KY);
+            m = max2(m, alt * (-py::pow(d / r, 2.0)).exp());
+        }
+        m
+    }
+
+    /// (le théâtre de France) Le terrain d'une case de 3 km : le relief, puis les pays (forêts, landes, marais, vignobles).
+    pub fn _terrain_france(x: f64, y: f64, lat: f64, lon: f64, d_ocean: u8, d_riv: u8) -> u8 {
+        // (rien n'est rond ni droit : un bruit tord les contours de 25 km au plus, et creuse les massifs de vallées)
+        let (lat, lon) = (lat + (fbm(x / 7.0, y / 7.0, 5, 4) - 0.5) * 0.6, lon + (fbm(x / 7.0, y / 7.0, 6, 4) - 0.5) * 0.9);
+        let mut m = GeoMap::_altitude_france(lat, lon) * (0.35 + 1.15 * fbm(x / 5.0, y / 5.0, 17, 3));
+        if m > 700.0 {
+            m *= 1.0 - 0.55 * (-py::pow(d_riv as f64 / 1.5, 2.0)).exp(); // (les vallées des montagnes)
+        }
+        if m > 1900.0 {
+            return HAUTE;
+        }
+        if m > 900.0 {
+            return MONTAGNE;
+        }
+        let t = if m > 330.0 { COLLINES } else { PLAINE };
+        let kx = 111.32 * radians(46.5).cos();
+        let n1 = fbm(x / 6.0, y / 6.0, 3, 3);
+        let v = fbm(x / 4.0, y / 4.0, 9, 3);
+        for &(quoi, la, lo, r) in PAYSAGES_FRANCE {
+            let d = py::hypot((lon - lo) * kx, (lat - la) * KY) / r;
+            if d < 1.0 {
+                match quoi {
+                    FORET if n1 > 0.30 + 0.3 * d => return FORET,
+                    LANDE if n1 > 0.38 => return LANDE,
+                    MARAIS if t == PLAINE && n1 > 0.34 + 0.2 * d => return MARAIS,
+                    VIGNE if v > 0.45 => return VIGNE,
+                    PLAINE => return if n1 > 0.72 { FORET } else { t }, // (la plaine à blé : presque sans bois)
+                    _ => {}
+                }
+            }
+        }
+        if d_ocean <= 6 && lat < 44.0 && lon > 2.9 && v > 0.52 {
+            return VIGNE; // (le rivage du Midi)
+        }
+        if n1 > if t == COLLINES { 0.54 } else { 0.63 } { FORET } else { t }
     }
 
     /// (un théâtre sans relief ni climats écrits à la main) Le terrain d'une case de 5 km : plaine, collines et forêts par

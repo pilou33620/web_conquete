@@ -34,7 +34,7 @@ use crate::crue as CR;
 use crate::diplomacy as D;
 use crate::engine::Game;
 use crate::events as EV;
-use crate::geo::{self as GEO, GeoMap, VERSION as GEO_VERSION};
+use crate::geo::{self as GEO, GeoMap};
 use crate::py::{self, json, Val};
 use crate::rails as RL;
 use crate::rules as R;
@@ -88,7 +88,7 @@ pub struct App {
     pub _auto_key: Option<(usize, i64, i64, bool)>,
 }
 
-/// Les cartes des nouvelles parties (R::MODES) : l'Aquitaine (2), puis les théâtres (l'Europe, 5…).
+/// Les cartes des nouvelles parties (R::MODES) : la France et le monde.
 fn modes() -> Vec<i64> {
     R::MODES().iter().map(|m| m.ati("geo")).collect()
 }
@@ -101,8 +101,8 @@ fn message(p: &(dyn std::any::Any + Send)) -> String {
 impl App {
     pub fn new(reseau: Arc<Mutex<Reseau>>) -> App {
         let t0 = Instant::now();
-        println!("Préparation de la carte de l'Aquitaine…");
-        let geo = Rc::new(GeoMap::new(GEO_VERSION));
+        println!("Préparation de la carte de France…");
+        let geo = Rc::new(GeoMap::new(GEO::VERSION_FRANCE));
         let mut app = App {
             geos: HashMap::new(),
             static_: HashMap::new(),
@@ -111,7 +111,7 @@ impl App {
             reseau,
             _auto_key: None,
         };
-        app.geos.insert(GEO_VERSION, geo.clone()); // la carte des nouvelles parties
+        app.geos.insert(geo.version, geo.clone()); // la carte des nouvelles parties
         CR::spans(&geo); // les routes que la crue coupe : calculées ici (environ 1 s) plutôt qu'au premier état en crue
         let nw = geo.edges.iter().filter(|e| e.get("kind") == "water").count();
         println!(
@@ -693,7 +693,7 @@ impl App {
             return json_(self.load(&body.get("name")), 200);
         }
         if path == "/api/new" {
-            // (geo : la carte du mode choisi, l'Aquitaine sans rien dire, 5 pour l'Europe…)
+            // (geo : la carte du mode choisi, 14 la France, 13 le monde ; sans rien dire, celle du serveur)
             let v = body.get("geo");
             if v.is_some() && !(matches!(v, Val::Int(_)) && modes().contains(&v.i())) {
                 return json_(dict! {"ok" => false, "msg" => "Carte inconnue."}, 400);
@@ -704,7 +704,7 @@ impl App {
             let dept = body.get("dept");
             // (le camp doit être de cette carte : un pays de son théâtre, un département sur celle d'Aquitaine ; un refus
             // ne fait pas préparer la carte)
-            let theatre = body.get("geo").is_some() && GEO::theatre(body.at("geo").i()).is_some();
+            let theatre = GEO::theatre(if body.get("geo").is_some() { body.at("geo").i() } else { self.geo.version }).is_some();
             let inconnu = || json_(dict! {"ok" => false, "msg" => if theatre { "Pays inconnu." } else { "Département inconnu." }}, 400);
             if !R::FACTIONS().has(&dept) || R::est_pays(&dept) != theatre {
                 return inconnu();

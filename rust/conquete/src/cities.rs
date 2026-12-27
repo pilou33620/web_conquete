@@ -669,7 +669,7 @@ pub fn est_colonie(g: &Game, nid: i64) -> bool {
     if t.truthy() {
         return t != "europe";
     }
-    g.geo.theatre.is_some_and(|t| t.id != "europe")
+    g.geo.theatre.is_some_and(|t| t.id != "europe" && t.id != "france")
 }
 
 /// (SPEC-EMPIRE, module 4) Le chantier naval de la place a-t-il ce niveau (chaîne `port` achevée) ? Pour la marine.

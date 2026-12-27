@@ -348,7 +348,7 @@ pub fn rules_payload_carte(geo: i64) -> Val {
                 e.update(&R::SCENARIOS_EUROPE().at(&k));
                 if t.geo != crate::geo::VERSION_EUROPE {
                     e.set("title", format!("{}, {}", t.nom, k.s()));
-                    e.set("intro", R::INTRO_THEATRE);
+                    e.set("intro", if t.geo == crate::geo::VERSION_FRANCE { R::intro_france(k.s()) } else { R::INTRO_THEATRE });
                 }
                 e
             }
@@ -393,9 +393,10 @@ pub fn rules_payload_carte(geo: i64) -> Val {
     let lbl = |d: Val, k: &str| Val::dict_from(d.items().into_iter().map(|(c, v)| (c, v.at(k))).collect());
     let (spy, cities) = (R::SPY(), CT::rules_payload());
     let (spy, cities) = if theatre.is_some() {
-        // (un théâtre : les distances des règles se comptent en cases, de 5 km ici ; le texte montré suit la carte)
+        // (un théâtre : les distances des règles se comptent en cases, de 5 km, 3 en France ; le texte montré suit la carte)
         // (et une capitale n'est pas un chef-lieu : Vauban)
-        let km = |v: &Val, k: &str| v.set(k, km_carte(v.at(k).s(), 5.0).replace("le chef-lieu", "la capitale"));
+        let km_case = if geo == crate::geo::VERSION_FRANCE { 3.0 } else { 5.0 };
+        let km = |v: &Val, k: &str| v.set(k, km_carte(v.at(k).s(), km_case).replace("le chef-lieu", "la capitale"));
         for t in techs.iter() {
             km(&t, "desc");
         }

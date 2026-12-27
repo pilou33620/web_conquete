@@ -24,7 +24,7 @@ const APERCU = arg('--apercu'), DATA = arg('--sortie') || path.join(ICI, '..', '
 const stop = msg => { console.error('ERREUR : ' + msg); process.exit(1); };
 if (!ID || !NM || !fs.existsSync(path.join(NM, 'world-atlas'))) stop('usage : node outils/theatre.mjs <id> <dossier node_modules> [--apercu carte.svg] [--sortie dossier] (voir outils/THEATRES.md)');
 // les théâtres : numéro de géographie du moteur, initiale des codes de pays (deux lettres en Europe, sinon trois)
-const THEATRES = { europe: [5, ''], amerique: [6, 'A'], inde: [7, 'I'], guinee: [8, 'G'], bresil: [9, 'B'], madagascar: [10, 'M'], indes_orientales: [11, 'O'] };
+const THEATRES = { europe: [5, ''], amerique: [6, 'A'], inde: [7, 'I'], guinee: [8, 'G'], bresil: [9, 'B'], madagascar: [10, 'M'], indes_orientales: [11, 'O'], france: [14, 'F'] };
 if (!THEATRES[ID]) stop(`théâtre inconnu : ${ID} (connus : ${Object.keys(THEATRES).join(', ')})`);
 const DOSSIER = path.join(ICI, 'theatres', ID);
 for (const f of ['carte.mjs', 'villes.json', 'epoques.json']) if (!fs.existsSync(path.join(DOSSIER, f))) stop(`il manque ${path.join(DOSSIER, f)}`);
@@ -607,9 +607,9 @@ const recap = {};
       liste.push({ nom, lon: trouve[1], lat: trouve[2], pop: Math.round(Number(pop) * 1000), etiq, fort: Number(fort), rang });
     });
     if (!liste.length) { defauts.push(`${code} : aucune ville dans villes.json`); continue; }
-    // types : la capitale, les 24 plus grandes et toute ville de 10 000 âmes sont des villes, le reste des bourgs
+    // types : la capitale, les 24 plus grandes (carte.villes_max) et toute ville de 10 000 âmes sont des villes, le reste des bourgs
     const parPop = liste.slice(1).sort((a, b) => b.pop - a.pop || a.rang - b.rang);
-    liste.forEach(v => { v.type = v.rang === 0 ? 'capitale' : parPop.indexOf(v) < 24 || v.pop >= 10000 ? 'ville' : 'village'; });
+    liste.forEach(v => { v.type = v.rang === 0 ? 'capitale' : parPop.indexOf(v) < (CARTE.villes_max ?? 24) || v.pop >= 10000 ? 'ville' : 'village'; });
     for (const v of liste) {
       const cote = presDe(v.lon, v.lat, 1, t => t === 0);
       if (v.type !== 'village' && cote && !v.etiq.includes('port')) v.etiq.unshift('port'); // toute ville côtière est un port

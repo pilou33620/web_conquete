@@ -509,7 +509,8 @@ impl Game {
         for n in geo.nodes.iter() {
             let typ = n.at("type");
             let base = R::NODE_BASE().at(&typ);
-            let owner = if typ == "capitale" || typ == "ville" { n.at("dept") } else { Val::from(R::NEUTRAL) };
+            // (la carte de France : un camp ne tient d'abord que sa capitale ; les autres villes de sa région sont à rallier)
+            let owner = if typ == "capitale" || typ == "ville" && geo.version != crate::geo::VERSION_FRANCE { n.at("dept") } else { Val::from(R::NEUTRAL) };
             let fort0 = if typ == "capitale" {
                 let f = n.at("fort");
                 if Val::from(2) > f { Val::from(2) } else { f }
@@ -573,7 +574,7 @@ impl Game {
                 }
                 g.nodes.at(&cap).set("garrison", garrison);
                 let villes = py::sorted_by_key(
-                    geo.nodes.iter().filter(|n| n.at_is("dept", &code) && n.at_is("type", "ville")).collect::<Vec<_>>(),
+                    geo.nodes.iter().filter(|n| n.at_is("dept", &code) && n.at_is("type", "ville") && g.nodes.at(n.at("id")).at_is("owner", code)).collect::<Vec<_>>(),
                     |n| (-n.at("pop0").i(), n.at("id").i()),
                 );
                 for (n, t) in villes.iter().zip(&du_pays[1]) {

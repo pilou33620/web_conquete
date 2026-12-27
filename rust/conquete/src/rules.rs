@@ -736,17 +736,21 @@ py_const!(SCENARIOS_EUROPE, dict!{
 });
 // (un théâtre autre que l'Europe : le titre « <nom>, <année> » et ce texte, au lieu de ceux de SCENARIOS_EUROPE)
 pub const INTRO_THEATRE: &str = "Choisissez votre pays, ralliez ses campagnes, puis prenez les capitales voisines par les armes, le commerce ou la diplomatie. Le plus prestigieux en 1900 l’emporte.";
-// (les modes de jeu, pour l'écran de départ : la carte, son nom, le mot d'un camp ; l'Aquitaine, puis les théâtres, avec
-// « l’Europe » pour les textes de la page)
-py_const!(MODES, {
-    let m = list![dict!{"geo" => 2, "nom" => "Aquitaine", "mot" => "département"}];
-    for t in crate::geo::THEATRES {
-        m.push(dict!{"geo" => t.geo, "nom" => t.nom, "mot" => t.mot, "le" => t.le});
+/// (la carte de France) Le texte des débuts de partie : une introduction par année.
+pub fn intro_france(sc: &str) -> &'static str {
+    match sc {
+        "1700" => "Louis XIV vieillit et les provinces relèvent la tête. Vous ne tenez qu’une ville : ralliez les cités neutres de votre région, puis prenez les douze autres capitales, d’un assaut ou quartier par quartier. Le plus prestigieux en 1900 l’emporte.",
+        "1790" => "La Révolution défait l’ancien royaume : treize villes se disputent la France. Agrandissez la vôtre, ralliez les cités neutres, puis prenez les capitales voisines par les armes, le commerce ou la diplomatie.",
+        "1813" => "L’Empire vacille et chaque région reprend ses armes. Les villes neutres n’attendent qu’un maître.",
+        _ => "Chemins de fer et fusils Chassepot : un autre siècle commence, et la France est toujours à prendre.",
     }
-    // (SPEC-EMPIRE, module 3) la carte monde, après les théâtres
-    let t = &crate::geo::MONDE;
-    m.push(dict!{"geo" => t.geo, "nom" => t.nom, "mot" => t.mot, "le" => t.le});
-    m
+}
+// (les modes de jeu, pour l'écran de départ : la carte, son nom, le mot d'un camp, « la France » pour les textes de la page)
+py_const!(MODES, {
+    // (demande du joueur, 27/12/2026 : la France et le monde seulement ; les autres cartes ne servent plus qu'aux essais,
+    // aux sauvegardes déjà faites et, pour l'Amérique, l'Europe et l'Inde, à la carte monde)
+    [crate::geo::VERSION_FRANCE, crate::geo::VERSION_MONDE].iter().filter_map(|&v| crate::geo::theatre(v))
+        .map(|t| dict!{"geo" => t.geo, "nom" => t.nom, "mot" => t.mot, "le" => t.le}).collect::<Val>()
 });
 
 /// Les camps d'une carte, dans l'ordre de FACTIONS : les pays de son théâtre, ou les départements (l'Aquitaine, les
