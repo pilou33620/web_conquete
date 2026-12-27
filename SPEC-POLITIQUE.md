@@ -100,7 +100,7 @@ donnée. **Coût** : chaque module ne ralentit pas le tour des IA de plus de 10 
   le nouveau régime ; le joueur peut choisir de jouer le camp révolutionnaire.
 - **France et Monde (cartes à quartiers)** : les idées nouvelles (`idees`, de 1750 à 1789, puis de moins en moins après 1870) montent le peuple
   contre la monarchie absolue et la noblesse contre la république ; un impôt léger n'apaise que de moitié (`POL_IMPOT_LEGER`) ; un trésor vide
-  fâche les deux classes (`POL_RUINE`) ; émeutes à 60 et révolution à 66 au lieu de 70 et 80 (`seuils`). L'IA a un agent de plus par type
+  fâche les deux classes (`POL_RUINE`) ; émeutes à 62 et révolution à 70 au lieu de 70 et 80 (`seuils`), dix ans de répit au lieu de deux après une révolution. L'IA a un agent de plus par type
   toutes les 40 places. Les autres cartes gardent leurs réglages. Mesuré le 27/12/2026 (France, 1700-1900, graine 3, tous les camps
   joués par l'IA) : 25 révolutions dont 8 guerres civiles, aucune avant ces réglages ; trésor médian de 850 à 9 000 livres, au plus
   97 000 (le plus grand camp, six mois de revenus) ; 88 prêtres formés, surtout employés à apaiser les villes.

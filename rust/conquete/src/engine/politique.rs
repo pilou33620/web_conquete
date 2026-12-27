@@ -233,7 +233,7 @@ pub fn choc(g: &Game, code: &str, d: &Val) {
 
 /// Les seuils (émeutes, révolution) : plus bas sur les cartes à quartiers, où l'IA sait garder ses sujets juste en dessous des autres.
 pub fn seuils(g: &Game) -> (f64, f64) {
-    if crate::quartiers::actif(g) { (R::SEUIL_EMEUTE - 10.0, R::SEUIL_REVOLUTION - 14.0) } else { (R::SEUIL_EMEUTE, R::SEUIL_REVOLUTION) }
+    if crate::quartiers::actif(g) { (R::SEUIL_EMEUTE - 8.0, R::SEUIL_REVOLUTION - 10.0) } else { (R::SEUIL_EMEUTE, R::SEUIL_REVOLUTION) }
 }
 
 /// Les idées nouvelles (cartes à quartiers) : ce qu'une classe reproche au régime, de rien en 1750 à IDEES en 1789, puis de
@@ -506,7 +506,8 @@ pub fn revolution(g: &mut Game, code: &str, classe: &str, texte: Option<&str>) {
     let regime = p.ats("regime");
     let vers = pas_vers(&regime, but(classe));
     p.set("revolution", dict! {"classe" => classe, "chance" => chance});
-    p.set("repit", g.t + (R::REVOLUTION_REPIT * 30) as f64);
+    // (cartes à quartiers : dix ans, sinon une guerre générale renversait dix fois le même camp)
+    p.set("repit", g.t + (if crate::quartiers::actif(g) { 120 } else { R::REVOLUTION_REPIT } * 30) as f64);
     p.inc("revolutions", 1);
     let places = g.owned(code).len() as i64;
     let cout = 100 + 15 * places;
