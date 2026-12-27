@@ -1091,7 +1091,9 @@ impl Game {
             }
             let res = f.at("res");
             if res.at("livres") > 0i64 {
-                res.scale("livres", 1.0 + self.mod_(code, "interest", 0.0) / 12.0); // caisse d'épargne : tant l'an, au mois
+                // caisse d'épargne : tant l'an, au mois (quartiers : sur 50 000 livres au plus, sinon un gros trésor enfle tout seul)
+                let part = if crate::quartiers::actif(self) { (50000.0 / res.atf("livres")).min(1.0) } else { 1.0 };
+                res.scale("livres", 1.0 + part * self.mod_(code, "interest", 0.0) / 12.0);
             }
             let mine = self.owned_nodes(code);
             if d.month == 1 && self.mod_(code, "strikes", 0.0) != 0.0 {

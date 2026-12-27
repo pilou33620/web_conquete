@@ -132,6 +132,26 @@ fn ia_endettee_licencie() {
     assert!(partis == 60 || n.at("garrison").len() == reste, "les garnisons ne partent qu'après les navires");
 }
 
+/// Un trésor d'IA démesuré fond, un trésor ordinaire reste ; celui du joueur n'est jamais touché.
+#[test]
+fn ia_trop_riche_depense() {
+    let mut g = partie();
+    let camp = g.ais.keys().find(|c| **c != g.player).unwrap().clone();
+    let joueur = g.player.clone();
+    let livres = |g: &Game, c: &str| g.factions.at(c).at("res").atf("livres");
+    for c in [&camp, &joueur] {
+        g.factions.at(c.as_str()).at("res").set("livres", 1e6);
+    }
+    QU::mois(&mut g);
+    assert!((880_000.0..950_000.0).contains(&livres(&g, &camp)), "{}", livres(&g, &camp));
+    assert!(g.ais.contains_key(&joueur) || livres(&g, &joueur) > 950_000.0);
+    (0..120).for_each(|_| QU::mois(&mut g));
+    assert!(livres(&g, &camp) < 60_000.0);
+    g.factions.at(camp.as_str()).at("res").set("livres", 3000);
+    QU::faste(&mut g, &camp);
+    assert_eq!(livres(&g, &camp), 3000.0);
+}
+
 /// Une guerre civile qui éclate juste après le calcul des revenus (refait au plus une fois par jour à plus de cinq camps) :
 /// le camp rebelle a les siens avant de tenir ses comptes.
 #[test]

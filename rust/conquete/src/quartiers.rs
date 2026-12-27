@@ -549,6 +549,14 @@ fn conduire(g: &mut Game, code: &str, n: &Val, budget: f64) -> f64 {
     if (if rep { reparer(g, code, nid, &c) } else { CT::slot_build(g, code, nid, &c) }).0 { prix } else { 0.0 }
 }
 
+/// Un camp de l'IA qui n'a plus rien à bâtir ni à lever mène grand train : au-delà de six trésors de guerre, un dixième du
+/// surplus part chaque mois (sans cela, des IA dormaient sur des millions de livres, à prendre par un simple traité).
+pub fn faste(g: &mut Game, code: &str) {
+    let Some(garde) = g.ais.get(code).and_then(Option::as_ref).map(|ai| 6.0 * ai.reserve(g)) else { return };
+    let r = g.factions.at(code).at("res");
+    r.dec("livres", 0.1 * (r.atf("livres") - garde).max(0.0));
+}
+
 /// Un camp de l'IA endetté dont les comptes plongent encore désarme ses navires (les prises de guerre s'entassent ; pas ceux
 /// qui commercent, se battent ou portent une armée), puis renvoie ses garnisons, les plus chers d'abord, jusqu'à dégager de
 /// quoi rembourser (un dixième du revenu brut) ; la capitale garde un régiment. (Les armées en campagne, elles, désertent : attrition.)
@@ -631,6 +639,7 @@ pub fn mois(g: &mut Game) {
         let moi = code == humain;
         if !moi {
             licencier(g, &code);
+            faste(g, &code);
         }
         let mut budget = ((f.at("res").atf("livres") - 200.0) * 0.35).max(0.0);
         let mut faits = 0;

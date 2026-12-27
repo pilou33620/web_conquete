@@ -636,7 +636,7 @@ Tout marche seul avec les réglages par défaut ; on intervient quand on veut, d
     à l'assaut), **mélinite** (1885 : le couvert protège moitié moins de votre artillerie), chemins de fer militaires
     (1859 : les armées prendront le train, avec les voies ferrées de la carte) ;
   - civile et sociale : **vaccine** (1800 : épidémies moitié moins meurtrières), **caisse d'épargne** (1819 : le trésor
-    rapporte 2 % l'an), **éclairage au gaz** (1830 : villes +5 % de livres), **photographie** (1839 : l'expérience et
+    rapporte 2 % l'an, sur 50 000 livres au plus en France et dans le Monde), **éclairage au gaz** (1830 : villes +5 % de livres), **photographie** (1839 : l'expérience et
     l'armement des armées ennemies repérées), **suffrage universel** (1848 : lassitude de la guerre ×0,75), **secours
     mutuels** (1852 : révoltes moitié moins probables), **Croix-Rouge** (1864 : un quart des pertes d'une bataille
     rejoint ses régiments), **téléphone** (1879 : le bilan du tour annonce les armées ennemies qui arrivent au tour
