@@ -9,7 +9,7 @@
 
 Théâtres connus de l'outil (table `THEATRES` en tête de `outils/theatre.mjs`) : `europe` (géographie 5, codes de deux
 lettres), `amerique` (6, A..), `inde` (7, I..), `guinee` (8, G..), `bresil` (9, B..), `madagascar` (10, M..),
-`indes_orientales` (11, O..). Hors d'Europe, un code de pays a trois majuscules et commence par l'initiale du théâtre.
+`indes_orientales` (11, O..), `france` (14, F..). Hors d'Europe, un code de pays a trois majuscules et commence par l'initiale du théâtre.
 
 ## Dossier de travail (hors du dépôt)
 

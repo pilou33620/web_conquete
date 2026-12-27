@@ -4,6 +4,8 @@ Point de reprise des chantiers « Empire » (`SPEC-EMPIRE.md`) et « agents, pol
 (`SPEC-POLITIQUE.md`). Tout ce qui est fait est sur `main` (web_conquete `1dd99a8`, web_engine 2.34.0 `ac985d5`).
 Le détail de chaque module (fait, pas fait, écarts) est dans la section « État » de ces deux specs.
 
+**27/12/2026** : l'écran de départ ne propose plus que la France et le Monde, avec les règles de quartiers (`SPEC-QUARTIERS.md`).
+
 ## 1. À finir en premier
 
 1. **Page des agents (P8) : en cours, non vérifiée.** Le travail est sauvé dans

@@ -36,6 +36,26 @@
 
 - **Batailles** : de près, la scène de la stratégie en figurines 3D (`hex/combat3d.js`) ; remparts 3D et brèche (SPEC-BATAILLE.md).
 
+## Le jeu refait autour des quartiers : France et Monde (27/12/2026)
+
+Choix du joueur : deux cartes à l'écran de départ, la **France** (13 camps, une capitale chacun, des villes neutres à rallier) et le
+**Monde** (Amérique, Europe, Inde), de 1700 à 1899. Les règles sont dans `rust/conquete/src/quartiers.rs`, et ne valent que pour ces
+deux cartes (`actif`) : l'Aquitaine et les théâtres seuls gardent leurs règles, leurs sauvegardes et leurs essais, sans être proposés.
+
+- **Prendre une ville** : l'assaut du centre-ville fait tomber toute la ville, mais elle est ravagée et en colère. Quartier par quartier (un par
+  armée et par tour), chaque prise donne un butin, détourne les revenus du quartier et retire 10 % à la défense du centre (50 % au
+  plus) ; la moitié des quartiers prise, la ville tombe intacte. Un quartier peut être brûlé : double butin, mais une ruine à relever.
+- **Le terrain compte** : manufactures près d'une rivière +25 %, port au bord de l'eau et marché près d'une rivière +15 %, caserne sur les
+  collines +20 %, marais −20 %… Le joueur choisit l'hexagone (en or : bon terrain), collé à la ville ou à l'un de ses quartiers.
+- **Habitants** : trois besoins par ville (vivres, foi et soins, travail), qui jouent sur l'ordre public et la croissance.
+- **Mode automatique** : par défaut pour toutes les villes sauf la capitale ; la ville relève ses ruines, comble ses besoins, suit sa politique,
+  sans dépasser le niveau 2, deux chantiers par mois et 35 % du trésor.
+- **Limite de construction** (`PALIERS`) : bourg 1 quartier, ville 2, grande ville 3, métropole 4, et 2 de plus pour une capitale.
+- **Les IA** jouent les mêmes règles : leurs sièges avancent d'un quartier par mois.
+- Commandes : `quartier`, `slot_cases`, `slot_repair`, `ville_auto` ; vue : `qs`, `qd` (places), `qo`, `qf` (armées), `bes`, `auto`, `qb`,
+  `qrc` (ses villes). Essai : `rust/conquete/tests/quartiers.rs`.
+
 ## Reste à faire
 
-Rien de prévu. (Carte de France : non, décision du 12/12/2026 — l'Aquitaine seule, rendue par web_engine_3D.)
+- Les centres-villes modernes de web_engine_3D ne servent pas : le jeu s'arrête en 1899.
+- La carte Monde demande environ 4 s de calcul par mois (2386 places).

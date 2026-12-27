@@ -1,5 +1,9 @@
 # Spec : toute la France, puis l'Europe
 
+**Mise à jour du 27/12/2026 (décision du joueur) : la France revient, autrement.** Géographie 14, cases de 3 km, 13 camps (les villes
+modélisées dans web_engine_3D et leurs régions) et des villes neutres ; données écrites par `outils/theatre.mjs france`. L'écran de
+départ ne propose plus que la France et le Monde (géographie 13) ; règles : `SPEC-QUARTIERS.md`.
+
 **Mise à jour du 22/11/2026 (décision du joueur) : la France est retirée.** L'écran de départ propose l'Aquitaine
 (géographie 2, les cinq départements du Sud-Ouest, la carte par défaut) et les théâtres : l'Europe (géographie 5), puis
 l'Amérique, l'Inde, la Guinée, le Brésil, Madagascar et les Indes orientales (6 à 11, quand leurs données seront

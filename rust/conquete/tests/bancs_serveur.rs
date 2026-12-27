@@ -180,7 +180,7 @@ impl Jeu {
 
     /// `nouvelle_partie()` : la Gironde, graine 1 ; rend la même partie refaite à côté (pour en lire les numéros).
     fn nouvelle_partie(&self) -> Game {
-        let (st, txt) = self.post("/api/new", &json!({"dept": "33", "seed": 1}));
+        let (st, txt) = self.post("/api/new", &json!({"dept": "33", "seed": 1, "geo": 2}));
         assert_eq!(st, 200, "{txt}");
         Game::new(geo(conquete::geo::VERSION), "33", &Val::from("normal"), &Val::from(1), &Val::from("1790"))
     }
@@ -473,15 +473,12 @@ fn mode_europe() {
         let (st, txt) = jeu.get(chemin);
         (st, serde_json::from_str(&txt).unwrap())
     };
-    // sans partie : la carte par défaut, l'Aquitaine ; les modes sont annoncés (la France retirée le 22/11/2026)
+    // sans partie : la carte par défaut, la France ; l'écran de départ n'offre qu'elle et le monde
     let (st, fr) = carte("/api/map");
-    assert_eq!((st, &fr["geo"], &fr["km_case"]), (200, &json!(2), &json!(1)));
-    let mut modes = vec![json!({"geo": 2, "nom": "Aquitaine", "mot": "département"})];
-    modes.extend(conquete::geo::THEATRES.iter().map(|t| json!({"geo": t.geo, "nom": t.nom, "mot": t.mot, "le": t.le})));
-    modes.push(json!({"geo": 13, "nom": "Monde", "mot": "pays", "le": "le monde"})); // (SPEC-EMPIRE, module 3)
-    assert_eq!(fr["modes"], json!(modes));
-    assert_eq!(modes.len(), 9); // l'Aquitaine, l'Europe, les six théâtres d'Empire et le monde
-    assert_eq!(fr["rules"]["factions"].as_object().unwrap().len(), 5);
+    assert_eq!((st, &fr["geo"], &fr["km_case"]), (200, &json!(14), &json!(3)));
+    let modes = json!([{"geo": 14, "nom": "France", "mot": "région", "le": "la France"}, {"geo": 13, "nom": "Monde", "mot": "pays", "le": "le monde"}]);
+    assert_eq!(fr["modes"], modes);
+    assert_eq!(fr["rules"]["factions"].as_object().unwrap().len(), 13);
     assert_eq!(carte("/api/map?geo=2").1["geo"], json!(2));
     // la carte d'Europe, faite à la première demande
     let t = Instant::now();
@@ -500,14 +497,14 @@ fn mode_europe() {
     for mauvais in ["/api/map?geo=3", "/api/map?geo=4", "/api/map?geo=1", "/api/map?geo=12", "/api/map?geo=europe", "/api/map?geo=5.0"] {
         assert_eq!(jeu.get(mauvais).0, 400, "{mauvais}");
     }
-    assert_eq!(carte("/api/map?geo=").1["geo"], json!(2), "un paramètre vide ne demande rien");
+    assert_eq!(carte("/api/map?geo=").1["geo"], json!(14), "un paramètre vide ne demande rien");
     // une partie : le camp doit être de la carte
     let nouvelle = |corps: Value| -> (u16, Value) {
         let (st, txt) = jeu.post("/api/new", &corps);
         (st, serde_json::from_str(&txt).unwrap())
     };
     assert_eq!(nouvelle(json!({"dept": "33", "geo": 5})).0, 400, "un département sur la carte d'Europe");
-    assert_eq!(nouvelle(json!({"dept": "FR"})).0, 400, "un pays sur la carte d'Aquitaine");
+    assert_eq!(nouvelle(json!({"dept": "FR"})).0, 400, "un pays du monde sur la carte de France");
     assert_eq!(nouvelle(json!({"dept": "FR", "geo": 2})).0, 400);
     assert_eq!(nouvelle(json!({"dept": "33", "geo": 4})).0, 400, "la carte de France, retirée");
     assert_eq!(nouvelle(json!({"dept": "FR", "geo": 3})).0, 400, "une carte figée");
@@ -523,7 +520,7 @@ fn mode_europe() {
     assert_eq!(jeu.cmd(json!({"cmd": "tour", "action": "go"}))["ok"], json!(true));
     let (_st, txt) = jeu.post("/api/save", &json!({"name": "malte"}));
     assert_eq!(serde_json::from_str::<Value>(&txt).unwrap()["ok"], json!(true), "{txt}");
-    assert_eq!(nouvelle(json!({"dept": "33", "seed": 1})), (200, json!({"ok": true, "geo": 2})));
+    assert_eq!(nouvelle(json!({"dept": "33", "seed": 1, "geo": 2})), (200, json!({"ok": true, "geo": 2})));
     assert_eq!(carte("/api/map").1["geo"], json!(2));
     let (_st, txt) = jeu.post("/api/load", &json!({"name": "malte"}));
     let r: Value = serde_json::from_str(&txt).unwrap();

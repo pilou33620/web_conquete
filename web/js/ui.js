@@ -35,7 +35,7 @@ const pctChg = (now, before) => {
 };
 // « de » élidé, comme côté serveur (rules.de) : de Dordogne, d’Agen, du Bugue
 const de = n => /^Le /.test(n) ? 'du ' + n.slice(3) : /^Les /.test(n) ? 'des ' + n.slice(4) : /^[aeiouyhâàéèêîïôöûü]/i.test(n) ? `d’${n}` : `de ${n}`;
-const UN = { province: 'une province', département: 'un département', pays: 'un pays' };
+const UN = { province: 'une province', région: 'une région', département: 'un département', pays: 'un pays' };
 const STATUS = { paix: 'En paix', guerre: 'En guerre', alliance: 'Alliés', self: 'Vous' };
 const TYPE_LABEL = { capitale: 'Chef-lieu', ville: 'Ville', village: 'Village', fort: 'Place forte' };
 const RES_ORDER = ['livres', 'vivres', 'fer', 'bois', 'armes', 'outils', 'recrues'];
@@ -569,7 +569,7 @@ export class UI {
     if (r === 'outils') rows.push(['Bonus des outils', '+' + Math.round((me.tools_bonus - 1) * 100) + ' %']);
     if (r === 'fer' || r === 'bois') rows.push(['Consommés par les ateliers', 'oui']);
     const fl = me.floor && me.floor[r];
-    if (fl) rows.push([this.st.word === 'province' ? 'Minimum garanti de la province' : this.st.word === 'pays' ? 'Minimum garanti du pays' : 'Minimum garanti du département', fmt1(this.per(fl.min)) + ' ' + this.perU + (fl.add > 0.05 ? ` (+${fmt1(this.per(fl.add))} en ce moment)` : '')]);
+    if (fl) rows.push([this.st.word === 'province' ? 'Minimum garanti de la province' : this.st.word === 'pays' ? 'Minimum garanti du pays' : this.st.word === 'région' ? 'Minimum garanti de la région' : 'Minimum garanti du département', fmt1(this.per(fl.min)) + ' ' + this.perU + (fl.add > 0.05 ? ` (+${fmt1(this.per(fl.add))} en ce moment)` : '')]);
     const help = {
       livres: 'Monnaie : solde, recrutement, recherches, constructions.',
       vivres: 'Nourrissent les troupes. Récoltes fortes en été et en automne, faibles en hiver.',
@@ -977,6 +977,9 @@ export class UI {
         const r = neuf && P && ns.bes ? await this.api.post('/api/cmd', { cmd: 'slot_cases', node: sel.id, chain: d.v }).catch(() => null) : null;
         if (r?.ok && r.cases.length) {
           this.placement = { node: sel.id, chain: d.v, ks: r.cases.map(c => c[0]) }; P.surligner(r.cases);
+          // (la vue se cale sur ces hexagones, à droite du panneau)
+          const pts = this.placement.ks.map(k => P.N.g.liste[k]), moy = q => pts.reduce((s, p) => s + p[q], 0) / pts.length, { z } = this.map.cam;
+          this.map.moveTo(moy('gx') - (this.map.vw > 900 ? 190 / z : 0), moy('gy'), z);
           const [, b, w] = r.cases[0];
           this.toast(`Touchez un hexagone allumé pour y bâtir (ailleurs : annuler).${b > 0 ? ` En or, le meilleur terrain : ${w.toLowerCase()}, +${Math.round(b * 100)} %.` : ''}`); break;
         }
@@ -1256,7 +1259,7 @@ export class UI {
     const DE = st.word === 'province'
       ? { '33': 'de la Guyenne', '24': 'du Périgord', '40': 'des Landes de Gascogne', '47': 'de l’Agenais', '64': 'du Béarn et du Pays basque' }
       : { '33': 'de la Gironde', '24': 'de la Dordogne', '40': 'des Landes', '47': 'du Lot-et-Garonne', '64': 'des Basses-Pyrénées' };
-    const typeLab = gn.type === 'capitale' ? (st.word === 'pays' ? 'Capitale' : `Chef-lieu${DE[gn.dept] ? ' ' + DE[gn.dept] : ''}`) : TYPE_LABEL[gn.type];
+    const typeLab = gn.type === 'capitale' ? (st.word === 'pays' || st.word === 'région' ? 'Capitale' : `Chef-lieu${DE[gn.dept] ? ' ' + DE[gn.dept] : ''}`) : TYPE_LABEL[gn.type];
     const terr = this.md.terrain_names[this.map.terrain[Math.floor(gn.y) * this.md.W + Math.floor(gn.x)]];
     const sub = ns.o === gn.dept && gn.type === 'capitale' ? typeLab : gn.type === 'capitale' ? `${typeLab}, tenu par ${oname}` : `${typeLab}, ${oname}`;
     let h = `<div class="p-head">${ns.o === 'neutre' ? coat('#8d8a7a', '—') : coat(col, ns.o)}<div><div class="p-title">${esc(gn.name)}</div>
@@ -1312,7 +1315,7 @@ export class UI {
         h += `<div class="btns">${Object.entries(this.rules.spy).map(([k, sp]) => {
           const ok = st.me.res.livres >= sp.cost && (k !== 'saboter' || (atWar && ns.f > 0));
           return `<button class="btn" data-act="spy" data-v="${k}" ${ok ? '' : 'disabled'} title="${esc(sp.desc)}">${sp.label}<small>${sp.cost} livres, rapport au prochain tour, ${Math.round(sp.chance * 100)} % de réussite</small></button>`;
-        }).join('')}</div><div class="muted small">Espionner révèle la garnison et les armées alentour pendant ${this.rules.spy_tours} tours. Saboter (en guerre) ouvre une brèche dans les remparts. Un agent démasqué fâche ${this.st.word === 'province' ? 'la province visée' : 'le département visé'}.</div>`;
+        }).join('')}</div><div class="muted small">Espionner révèle la garnison et les armées alentour pendant ${this.rules.spy_tours} tours. Saboter (en guerre) ouvre une brèche dans les remparts. Un agent démasqué fâche ${this.st.word === 'province' ? 'la province visée' : this.st.word === 'région' ? 'la région visée' : this.st.word === 'pays' ? 'le pays visé' : 'le département visé'}.</div>`;
       }
     }
     if (own) {
@@ -1462,7 +1465,7 @@ export class UI {
   quartiersAPrendre(a) {
     if (!a.qo) return '';
     const gn = this.md.nodes[a.n], ns = this.st.nodes[a.n], qd = ns.qd || 0;
-    let h = `<div class="section-t">Quartiers de ${esc(gn.name)}</div><div class="muted small">Chaque quartier pris affaiblit le centre-ville de 10 % et vous rapporte. La moitié des quartiers prise, la ville se rend intacte.${qd ? ` <b>Défense du centre-ville : −${qd} %.</b>` : ''}</div>`;
+    let h = `<div class="section-t">Quartiers de ${esc(gn.name)}</div><div class="muted small">Chaque quartier pris affaiblit le centre-ville de 10 % et vous rapporte. La moitié des quartiers prise, la ville tombera intacte.${qd ? ` <b>Défense du centre-ville : −${qd} %.</b>` : ''}</div>`;
     if (!a.qo.length) return h + `<div class="small">${ns.qs?.length ? 'Tous les quartiers sont à vous : il ne reste que le centre-ville.' : 'Un bourg sans quartier : seul le centre est à prendre.'}</div>`;
     const dis = a.qf ? 'disabled title="Un seul quartier par armée et par tour"' : '';
     for (const [k, p, butin] of a.qo) {
@@ -1895,7 +1898,7 @@ export class UI {
       let acts = '';
       const btn = (v, l, cls = '') => `<button class="btn ${cls}" data-act="diplo" data-to="${f.code}" data-v="${v}">${l}</button>`;
       if (f.over === me) {
-        acts += `<div class="muted small">${this.st.word === 'province' ? 'Cette province' : this.st.word === 'pays' ? 'Ce pays' : 'Ce département'} vous verse un tribut et combat vos ennemis.</div>`;
+        acts += `<div class="muted small">${this.st.word === 'province' ? 'Cette province' : this.st.word === 'pays' ? 'Ce pays' : this.st.word === 'région' ? 'Cette région' : 'Ce département'} vous verse un tribut et combat vos ennemis.</div>`;
       } else if (f.st === 'guerre') {
         acts += `<div class="row"><input class="amount" type="number" min="0" step="50" value="0" id="amt-paix-${f.code}" aria-label="Tribut offert"><span class="muted small">livres offertes</span>${btn('paix', 'Proposer la paix')}</div>`;
         acts += `<div class="btns">${btn('soumission', 'Exiger la soumission', 'danger')}</div>`;

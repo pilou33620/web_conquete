@@ -243,6 +243,7 @@ export class Plateau {
   hexEn(x, y) { return this.N ? indexEn(this.N.g, x, y) : -1; }
   /** Allume les hexagones ks (vides : éteint) ; [hexagone, bonus du terrain] : en or s'il est bon, en rouge s'il est mauvais. */
   surligner(ks = []) {
+    this.allumes = ks;
     if (this.surb) { e.scene.remove(this.surb); this.surb = null; }
     if (ks.length && e.grid) {
       const T = X.THREE, geo = new T.CircleGeometry(0.86, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6), mat = c => new T.MeshBasicMaterial({ color: new T.Color(...c), transparent: true, opacity: 0.45, depthWrite: false });
@@ -390,10 +391,11 @@ export class Plateau {
     }
     for (const [, m] of this.chantiers) X.T.jeter(m.groupe);   // (les anciens chantiers dessinés à part : un quartier en chantier les remplace)
     this.chantiers = new Map();
-    // de près : les champs (parcellaire de web_engine), les chemins et leurs ponts ; pas d'arbres sur les chemins
     B.relier();
+    if (this.surb) this.surligner(this.allumes);   // (la fenêtre a bougé pendant le choix d'un hexagone)
     this.majOccupants();
     this.majMurs(epoque);
+    // de près : les champs (parcellaire de web_engine), les chemins et leurs ponts ; pas d'arbres sur les chemins
     const bati = [...B.items.keys(), ...grid.cells.filter(c => c.reserve).map(c => c.i)];
     this.champs = new Set(X.P.majChamps(pres ? { bati, routes: [...routes], saison: this.saison, neige: this.neige } : null));
     X.P.majRoutes(pres ? this.chemins : []);   // (et leurs ponts, leurs arbres d'alignement)

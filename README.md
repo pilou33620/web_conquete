@@ -1,8 +1,8 @@
-# web_conquete — Conquête : Aquitaine 1700-1899
+# web_conquete — Conquête : France et Monde, 1700-1899
 
-Deux siècles de guerres, de commerce et de diplomatie dans l’ancienne Aquitaine, de Louis XIV à la IIIe République.
+Deux siècles de guerres, de commerce et de diplomatie, en France ou dans le monde, de Louis XIV à la IIIe République.
 
-Jeu de stratégie au tour par tour, mois par mois, sur la carte de l'ancienne Aquitaine, à l'époque des mousquets,
+Jeu de stratégie au tour par tour, mois par mois, sur une carte de France (13 camps, une ville et sa région chacun) ou du monde (Amérique, Europe, Inde), à l'époque des mousquets,
 de la cavalerie et de l'artillerie : vous donnez vos ordres, puis le mois se joue sous vos yeux.
 Le temps réel avec pause d'origine reste disponible en réglage avancé. Le moteur, écrit en Rust, tourne sur un petit serveur local ; l'interface est une
 page web (HTML, CSS, JavaScript) qui s'ouvre dans le navigateur.
@@ -332,7 +332,9 @@ Chaque tour est un mois, à la manière de Civilization ou d'Empire : Total War,
 
 ### Les théâtres : l'Europe, puis d'autres (en cours)
 
-L'écran de départ propose l'Aquitaine (par département) et les théâtres, chacun une carte à part, par pays (la table
+Depuis le 27/12/2026, l'écran de départ ne propose que la **France** (13 camps et des villes neutres) et le **Monde** (Amérique, Europe et
+Inde réunies). Les villes y sont faites de quartiers posés sur la carte, à bâtir, prendre, piller ou relever (`SPEC-QUARTIERS.md`). Les
+cartes d'avant ne servent plus qu'à relire leurs sauvegardes : l'Aquitaine et les théâtres, chacun une carte à part, par pays (la table
 `THEATRES` de `rust/conquete/src/geo.rs` dit comment en ajouter un ; leurs données : `outils/theatre.mjs`). Le premier,
 l'Europe et l'Afrique du Nord vers 1700 (`SPEC-FRANCE.md`, étape 2) :
 32 pays (France, Grande-Bretagne, Espagne, Monarchie de Habsbourg, Russie, Empire ottoman, Prusse, Suède, Venise, les

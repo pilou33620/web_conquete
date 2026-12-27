@@ -94,6 +94,12 @@ fn modes() -> Vec<i64> {
     R::MODES().iter().map(|m| m.ati("geo")).collect()
 }
 
+/// Une carte que le serveur sait ouvrir : celles des nouvelles parties, et l'Aquitaine et les théâtres d'avant, qui ne sont
+/// plus à l'écran de départ (leurs sauvegardes et leurs essais marchent toujours).
+fn carte_connue(v: i64) -> bool {
+    v == GEO::VERSION || GEO::theatre(v).is_some() || modes().contains(&v)
+}
+
 /// Rend le message d'une exception (panique) du moteur : « KeyError: 'node' », « not yet implemented »…
 fn message(p: &(dyn std::any::Any + Send)) -> String {
     p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_default()
@@ -686,7 +692,7 @@ impl App {
                 // carte par défaut. Un théâtre se fait à la première demande.)
                 let geo = match q(&d.requete, "geo") {
                     Some(v) => match v.trim().parse::<i64>() {
-                        Ok(v) if modes().contains(&v) => self.geo_for(v),
+                        Ok(v) if carte_connue(v) => self.geo_for(v),
                         _ => return json_(dict! {"ok" => false, "msg" => "Carte inconnue."}, 400),
                     },
                     None => self.game.as_ref().map(|g| g.geo.clone()).unwrap_or_else(|| self.geo.clone()), // (la carte de la partie en cours)
@@ -718,7 +724,7 @@ impl App {
         if path == "/api/new" {
             // (geo : la carte du mode choisi, 14 la France, 13 le monde ; sans rien dire, celle du serveur)
             let v = body.get("geo");
-            if v.is_some() && !(matches!(v, Val::Int(_)) && modes().contains(&v.i())) {
+            if v.is_some() && !(matches!(v, Val::Int(_)) && carte_connue(v.i())) {
                 return json_(dict! {"ok" => false, "msg" => "Carte inconnue."}, 400);
             }
         }
@@ -1034,7 +1040,7 @@ pub fn banner(net: &Reseau, local_url: &str, why: &str) {
     let mut lines: Vec<String> = vec![
         String::new(),
         format!("  {}", "=".repeat(62)),
-        format!("   Conquête (Aquitaine 1790) est prêt{}", if why.is_empty() { String::new() } else { format!("  [{why}]") }),
+        format!("   Conquête (France et Monde, 1700-1899) est prêt{}", if why.is_empty() { String::new() } else { format!("  [{why}]") }),
         String::new(),
     ];
     if net.lan {

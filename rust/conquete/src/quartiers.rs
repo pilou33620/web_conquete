@@ -119,29 +119,26 @@ fn occupes(g: &Game) -> HashSet<i64> {
     }
     s
 }
-/// Les hexagones où bâtir ce quartier : libres, à terre, d'un seul tenant avec la ville, à deux hexagones au plus du centre ; [(hexagone, bonus, pourquoi)], les meilleurs d'abord.
+/// Les hexagones où bâtir ce quartier : libres, à terre, d'un seul tenant avec la ville ; [(hexagone, bonus, pourquoi)], les meilleurs d'abord.
 pub fn cases(g: &Game, n: &Val, chain: &str, pris: &HashSet<i64>) -> Vec<(i64, f64, &'static str)> {
     let gn = g.geo.nodes.at(n.at("id"));
     let c = hexagone(g, gn.atf("x"), gn.atf("y"));
     if c < 0 {
         return vec![];
     }
-    let pres = voisins(g, c);
-    let mut tous = pres.clone();
-    for &v in &pres {
-        for w in voisins(g, v) {
+    // (d'un seul tenant : contre le centre, puis contre un quartier déjà bâti, dans la même enceinte)
+    let mut tous = voisins(g, c);
+    let qcase = n.get("qcase");
+    for s in if qcase.truthy() { qcase.values() } else { vec![] } {
+        for w in voisins(g, s.i()) {
             if w != c && !tous.contains(&w) {
                 tous.push(w);
             }
         }
     }
-    // (d'un seul tenant : contre le centre ou un quartier déjà bâti, dans la même enceinte)
-    let qcase = n.get("qcase");
-    let siens: Vec<i64> = if qcase.truthy() { qcase.values().into_iter().map(|v| v.i()).collect() } else { vec![] };
     let mut l: Vec<_> = tous
         .into_iter()
         .enumerate()
-        .filter(|(_, k)| pres.contains(k) || voisins(g, *k).iter().any(|v| siens.contains(v)))
         .filter(|(_, k)| !pris.contains(k) && { let s = sol(g, *k); !s.0 && !s.1 }) // (une rivière garde son lit)
         .map(|(i, k)| { let (b, w) = terrain(g, k, chain); (i, k, b, w) })
         .collect();
