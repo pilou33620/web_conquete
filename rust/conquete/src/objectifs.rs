@@ -73,17 +73,21 @@ pub fn poser(g: &mut Game, duree: &str) {
     let (long, moi) = (duree == "longue", g.player.clone());
     let debut = g.date(&Val::None).year;
     let fin = if long { (debut + 100).min(1899) } else { (debut + 50).min((debut + 1899) / 2) };
-    // les places : ce qu'on a et sa part des places neutres, selon sa taille (en France, chaque camp part d'une seule ville),
-    // plus un quart (campagne longue : un peu plus de la moitié), dont la ville étrangère la plus proche de la capitale
+    // les places : ce qu'on a et sa part des places neutres, selon sa taille (en France, chaque camp part d'une seule ville) et
+    // la part de la carte encore libre (sur le Monde, où la moitié est prise, les IA vont moins loin), plus un quart (campagne
+    // longue : un peu plus de la moitié), dont la ville étrangère la plus proche de la capitale
     let miennes = g.owned_nodes(&moi);
     let neutres = g.nodes.iter().filter(|n| n.at("owner") == R::NEUTRAL).count();
-    let n = (miennes.len() + miennes.len() * neutres / (g.nodes.len() - neutres).max(1)) as f64;
+    let part = miennes.len() as f64 * neutres as f64 / (g.nodes.len() - neutres).max(1) as f64;
+    let n = (miennes.len() as f64 + part * neutres as f64 / g.nodes.len() as f64).floor();
     let places = n as i64 + if long { (n * 0.6).ceil().clamp(8.0, 30.0) } else { (n * 0.25).ceil().clamp(3.0, 10.0) } as i64;
     let cap = g.geo.nodes.at(g.capital_of(&moi));
     let loin = |n: &Val| (n.atf("x") - cap.atf("x")).powi(2) + (n.atf("y") - cap.atf("y")).powi(2);
     let cible = g.nodes.iter().filter(|n| ville(g, n) && n.at("owner") != moi).map(|n| g.geo.nodes.at(n.at("id")))
         .min_by(|a, b| loin(a).total_cmp(&loin(b))).map(|n| n.ats("name")).unwrap_or_default();
-    let r = rang(g, |c| g.prestige(c)).div_ceil(if long { 4 } else { 2 });
+    // le prestige : la première moitié (le premier quart) de ceux qui sont devant, sans demander plus de 10 (20) rangs gagnés
+    let r = rang(g, |c| g.prestige(c));
+    let r = r.div_ceil(if long { 4 } else { 2 }).max(r.saturating_sub(if long { 20 } else { 10 }));
     // le trésor : un an de revenus (deux ans et demi), au moins 10 000 livres (25 000)
     let revenu = g.factions.at(&moi).at("income").atf("livres") * 30.4 / 1000.0;
     let livres = if long { (revenu * 30.0).ceil().max(25.0) } else { (revenu * 12.0).ceil().max(10.0) } as i64 * 1000;

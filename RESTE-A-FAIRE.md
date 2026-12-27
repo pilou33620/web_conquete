@@ -52,7 +52,7 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
 
 ## 5. Mesures à faire sur le vrai matériel
 
-- Raspberry Pi et iPad : fluidité réelle (tout a été mesuré en simulation, processeur ralenti, sans carte graphique ; mise en page et
+- Raspberry Pi et iPad : fluidité réelle, à lire dans le menu ☰ sous « Qualité du plateau » (tout a été mesuré en simulation, processeur ralenti, sans carte graphique ; mise en page et
   gestes de l'iPad essayés en simulation le 27/12/2026 à 1180 × 746, 1133 × 670 et 820 × 1106),
   seuils de la qualité automatique (55 / 36 ms), temps du tour des IA, ouverture de la carte Monde.
 
@@ -63,7 +63,8 @@ Le détail de chaque module (fait, pas fait, écarts) est dans la section « Ét
 - **Batailles navales dirigées par le joueur.**
 - **Variété des unités** (gardes, régiments nationaux, unités propres à chaque pays, cartes d'unité, chevrons).
 - **Objectifs de campagne** (`objectifs.rs`, faits le 27/12/2026) : seuils mesurés en France (en campagne courte, 5 à 6 camps d'IA sur 13
-  réussissent) ; sur le Monde, quatre ans seulement ; les IA n'ont pas d'objectifs et ne cherchent pas à empêcher les vôtres.
+  réussissent) ; sur le Monde, 25 ans mesurés puis seuils adoucis (places et prestige), pas remesurés sur
+  50 ans ; les IA n'ont pas d'objectifs et ne cherchent pas à empêcher les vôtres.
 - **Finition de l'interface** (encyclopédie, infobulles, raccourcis, conseiller) et **son / musique** (à vérifier).
 
 ## Pour les prochaines sessions
