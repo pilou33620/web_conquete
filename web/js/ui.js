@@ -2153,7 +2153,8 @@ export class UI {
           const on = k === (this.map.plateau.manuel || 'auto');
           return `<button class="${on ? 'on' : ''}" data-act="map-qualite" data-v="${k}" aria-pressed="${on}">${l}</button>`;
         }).join('')}</div>
-        <p class="muted small" style="margin:4px 0 0">${this.map.plateau.manuel ? 'Ombres, définition et animations fixées.' : 'Baisse d’elle-même la définition, les animations et le décor quand les images ralentissent, et les remonte quand tout va bien.'}</p>` : ''}`;
+        <p class="muted small" style="margin:4px 0 0">${this.map.plateau.manuel ? 'Ombres, définition et animations fixées.' : 'Baisse d’elle-même la définition, les animations et le décor quand les images ralentissent, et les remonte quand tout va bien.'}</p>
+        <p class="small" style="margin:4px 0 0">${this.map.plateau.fluiditeTexte()}</p>` : ''}`;
   }
 
   endModal() {

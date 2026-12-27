@@ -19,7 +19,7 @@ import { K, C, SQ3, clamp, hache } from './grille.js';
 import { Niveau, choisirPas, cadrer, couvre, fenetre, indexEn, routesDe } from './carte-moteur.js';
 import { AMB, meteoEn } from '../carte/ambiance.js';
 import { Marine } from './marine.js';
-import { PALIERS, Regulateur } from './qualite.js';
+import { PALIERS, Regulateur, fluidite } from './qualite.js';
 import { ArmeesPlateau } from './armees.js';
 import { Combat3D } from './combat3d.js';
 import { AgentsPlateau } from './agents.js';   // (SPEC-POLITIQUE, P8 : les agents de près)
@@ -130,7 +130,7 @@ export class Plateau {
     try { reglage = new URLSearchParams(location.search).get('qualite') || localStorage.getItem(CLE_Q); } catch (err) { /* stockage indisponible */ }
     this.manuel = NIVEAU_MOTEUR[reglage] ? reglage : null;
     this.base = e.qualityId; this.q = PALIERS[0]; this.palier = 0; this.nRendus = 0;
-    this.regul = new Regulateur();
+    this.regul = new Regulateur(); this.iv = [];   // (iv : intervalles des mille dernières images)
     this.heure = null; this.h0 = this.h1 = 13; this.tHeure = -1e9;
   }
   // le réglage du menu : 'auto', ou un niveau que le régulateur ne touche plus
@@ -142,6 +142,11 @@ export class Plateau {
     this.appliquer(0);
   }
   qualiteTexte() { return `${this.manuel || 'auto'} ${e.qualityId} palier ${this.palier} ×${e.renderer.getPixelRatio().toFixed(2)}`; }
+  // la mesure du menu ☰ : ce que l'appareil tient vraiment, et ce que la qualité automatique a dû baisser
+  fluiditeTexte() {
+    const f = fluidite(this.iv), q = this.palier ? `allégée de ${this.palier} cran${this.palier > 1 ? 's' : ''} sur ${PALIERS.length - 1}` : 'entière';
+    return f ? `Mesuré ici : ${f.ips || 'moins d’une'} image${f.ips > 1 ? 's' : ''} par seconde, ${f.bas || 'moins d’une'} dans les moments lents ; qualité ${q}.` : 'Fluidité : pas encore mesurée (animations coupées, ou partie à peine ouverte).';
+  }
   // un palier de qualite.js : niveau du moteur (plus bas d'un cran passé le palier 1), ombres, définition, décor, vie, cadence
   appliquer(p) {
     const q = PALIERS[p], avant = this.q, ordre = ['ultra', 'haute', 'moyenne', 'basse'];
@@ -633,6 +638,7 @@ export class Plateau {
     if (this.agents.maj(cam)) this.sale = true;   // (SPEC-POLITIQUE, P8 : les agents de près, et les scènes de mission)
     if (this.combat3d.maj(this.armees.pres)) this.sale = true;   // (une bataille en cours de près : elle s'anime)
     if (!this.sale && now - this.tRendu < pas) return false;
+    if (anim && this.tRendu && now - this.tRendu < 5000 && this.iv.push(now - this.tRendu) > 1000) this.iv.shift();   // (5 s : onglet caché)
     // (qualité automatique : seulement quand le plateau est dessiné à chaque image, animations permises)
     if (anim && !this.manuel && this.tRendu) { const p = this.regul.noter(now, now - this.tRendu); if (p !== this.palier) this.appliquer(p); }
     this.nRendus++;   // (images dessinées : banc de la fluidité)

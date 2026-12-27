@@ -73,11 +73,11 @@ pub fn poser(g: &mut Game, duree: &str) {
     let (long, moi) = (duree == "longue", g.player.clone());
     let debut = g.date(&Val::None).year;
     let fin = if long { (debut + 100).min(1899) } else { (debut + 50).min((debut + 1899) / 2) };
-    // les places : ce qu'on a et sa part des places neutres (en France, chaque camp part d'une seule ville), plus un quart (campagne
-    // longue : un peu plus de la moitié), dont la ville étrangère la plus proche de la capitale
+    // les places : ce qu'on a et sa part des places neutres, selon sa taille (en France, chaque camp part d'une seule ville),
+    // plus un quart (campagne longue : un peu plus de la moitié), dont la ville étrangère la plus proche de la capitale
     let miennes = g.owned_nodes(&moi);
     let neutres = g.nodes.iter().filter(|n| n.at("owner") == R::NEUTRAL).count();
-    let n = (miennes.len() + neutres / g.factions.len()) as f64;
+    let n = (miennes.len() + miennes.len() * neutres / (g.nodes.len() - neutres).max(1)) as f64;
     let places = n as i64 + if long { (n * 0.6).ceil().clamp(8.0, 30.0) } else { (n * 0.25).ceil().clamp(3.0, 10.0) } as i64;
     let cap = g.geo.nodes.at(g.capital_of(&moi));
     let loin = |n: &Val| (n.atf("x") - cap.atf("x")).powi(2) + (n.atf("y") - cap.atf("y")).powi(2);

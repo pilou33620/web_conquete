@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Grille, K, versEcran, versJeu } from '../web/js/hex/grille.js';
 import { Niveau, NIVEAUX, choisirPas, cadrer, couvre, fenetre, indexEn } from '../web/js/hex/carte-moteur.js';
-import { PALIERS, Regulateur } from '../web/js/hex/qualite.js';
+import { PALIERS, Regulateur, fluidite } from '../web/js/hex/qualite.js';
 import { palierDeAn, armesTroupe } from '../web/js/hex/armees.js';
 
 test('la grille retrouve l’hexagone sous chaque point', () => {
@@ -135,6 +135,9 @@ test('qualité automatique : baisse, remonte, ne s’emballe pas', () => {
   t = suite(t, 10000, 33);
   assert.equal(r.palier, PALIERS.length - 2);
   // un palier qui ne change rien sur l'appareil (sans ombres) est passé d'un coup, dans les deux sens
+  // la mesure du menu : l'ordinaire et le pire moment, rien sans assez d'images
+  assert.deepEqual(fluidite([...Array(90).fill(20), ...Array(10).fill(100)]), { ips: 50, bas: 10 });
+  assert.equal(fluidite([16, 16]), null);
   const s = new Regulateur(); s.saute = new Set([1]);
   assert.equal(s.changer(0, 1), 2);
   assert.equal(s.changer(0, 1), 0);

@@ -25,6 +25,14 @@ export const PALIERS = [
 // et le décor se refont).
 export const SEUILS = { LENT: 55, AISE: 36, ATTENTE: 3000, REMONTE: 10000, CALME: 2000, FENETRE: 1500 };
 
+// Images par seconde d'après les intervalles (ms) entre images : l'ordinaire (médiane) et le pire moment (la plus lente sur
+// vingt) ; null sans assez d'images.
+export function fluidite(iv) {
+  if (iv.length < 20) return null;
+  const tri = [...iv].sort((a, b) => a - b), ips = i => Math.round(1000 / Math.max(1, tri[i]));
+  return { ips: ips(tri.length >> 1), bas: ips(Math.floor(tri.length * 0.95)) };
+}
+
 export class Regulateur {
   constructor(max = PALIERS.length - 1, s = SEUILS) {
     this.s = s; this.max = max; this.palier = 0;
